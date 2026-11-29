@@ -149,6 +149,7 @@
     <Compile Include="Logging\PerformanceTracker.cs" />
     <Compile Include="Model\MitamaInputModel.cs" />
     <Compile Include="Model\MitamaSetInputModel.cs" />
+    <Compile Include="Model\SetEffectMode.cs" />
     <Compile Include="Model\SetEffectInputModel.cs" />
     <Compile Include="Model\StatValueInputModel.cs" />
     <Compile Include="Operator\CalculationResultOperator.cs" />

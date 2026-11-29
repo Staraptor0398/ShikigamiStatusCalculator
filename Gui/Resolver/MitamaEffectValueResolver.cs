@@ -1,4 +1,5 @@
 using Gui.Definition;
+using Gui.Model;
 
 namespace Gui.Resolver
 {
@@ -6,7 +7,12 @@ namespace Gui.Resolver
 	{
 		public static double ResolveSetEffect(string text)
 		{
-			if (MitamaEffectValueDefinition.TryGetSetEffectValue(text, out double value))
+			return ResolveSetEffect(text, SetEffectMode.TwoSet);
+		}
+
+		public static double ResolveSetEffect(string text, SetEffectMode mode)
+		{
+			if (MitamaEffectValueDefinition.TryGetSetEffectValue(text, mode, out double value))
 			{
 				return value;
 			}
