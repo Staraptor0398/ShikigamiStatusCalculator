@@ -1,0 +1,465 @@
+---
+name: scenario-runner-domain
+description: ShikigamiStatusCalculatorのScenarioRunnerに関するドメイン知識、Scenario形式、アーキテクチャ、UI自動化の設計上の制約および関連資料の参照方法を提供する。Scenarioコマンド追加、Operator・Waiterの実装、E2E試験作成、実行処理の調査、性能改善時に使用する。
+---
+
+# ScenarioRunnerのドメイン知識と開発指針
+
+## 目的
+
+ScenarioRunner固有の設計思想、Scenario形式、
+実行処理およびUI自動化の責務を把握する。
+
+新規コマンドの追加、既存コマンドの変更、
+E2E試験の作成、UI自動化処理の改善を、
+既存の設計と整合する形で実施する。
+
+本SkillはScenario形式の仕様書や現行実装を
+置き換えるものではない。
+
+## ScenarioRunnerの概要
+
+ScenarioRunnerは、ShikigamiAppのGui.exeを操作し、
+Scenarioファイルに記載された試験手順に従って
+E2E試験を実行するためのアプリケーションである。
+
+ScenarioRunnerのGUI版とCLI版は、
+共通のScenarioRunner.Engineを利用する。
+
+主な構成は以下のとおり。
+
+| プロジェクト | 主な責務 |
+|---|---|
+| ScenarioRunner | GUI版の実行インターフェース |
+| ScenarioRunnerCli | CLI版の実行インターフェース |
+| ScenarioRunner.Engine | Scenario解析、実行、UI自動化 |
+| ScenarioRunnerTest | Scenario解析、検証などのテスト |
+
+E2E試験用のScenarioファイルは `Scenario/` に配置される。
+
+## Scenarioファイルの設計思想
+
+Scenarioファイルは、単なるUI自動操作スクリプトではなく、
+人間がそのまま試験仕様書として読めることを重視する。
+
+拡張子は `.scenario` とする。
+
+例：
+
+    # 基本計算試験
+    START
+    OPEN GUI
+    SEL SHIKIGAMI "願紡縁結神"
+    CALC
+    CHECK CALC
+    CLOSE GUI
+    END
+
+Scenarioの具体的な構文、コマンド、引数、制約は
+以下の仕様書を参照する。
+
+`Document/ScenarioRunner/Specification/ScenarioFormat.md`
+
+### 基本構造
+
+- 1つのScenarioファイルには1つの試験を記述する。
+- STARTとENDは試験自体の開始と終了を表す。
+- STARTとENDはGui.exeの起動と終了を意味しない。
+- コメントと空行を利用して試験の意図を明確にする。
+- 実行コマンドは原則として1行に記述する。
+- コマンド名と引数は既存仕様に従う。
+
+### 実装詳細の隠蔽
+
+Scenarioファイルには以下のような
+UI自動化上の実装詳細を持ち込まない。
+
+- AutomationId
+- FlaUIの型やAPI
+- Win32 API
+- UIコントロールの内部構造
+- 操作対象の画面座標
+- ComboBoxの内部Item index
+- キー入力などの具体的な操作手段
+
+Scenarioでは何を操作するか、何を確認するかを指定する。
+
+対象のUIをどのように探索し、操作するかは
+ScenarioRunner側の責務とする。
+
+例えば、式神を選択するコマンドでは式神名を指定し、
+ComboBoxのAutomationIdやItem indexは指定しない。
+
+新規コマンドを設計する場合も、
+UIコントロールの種類ではなく試験上の意味を優先する。
+
+### 操作と確認
+
+UIを操作するコマンドと、
+期待する状態を確認するコマンドは区別する。
+
+ただし、操作を成立させるために必要な待機や
+操作自体の成功確認まで排除するものではない。
+
+操作コマンドの完了条件と、
+独立した確認コマンドの検証対象を明確にする。
+
+### Version
+
+Scenario形式のVersionと、
+各コマンドの世代を示すVersion表記は区別する。
+
+仕様書の改訂に伴って、既存コマンドのVersion表記を
+機械的に変更しない。
+
+既存Scenarioとの互換性、追加するコマンドの位置付け、
+実装対象一覧との整合性を確認する。
+
+## アーキテクチャ
+
+主な処理の流れは以下のとおり。
+
+    ScenarioRunner / ScenarioRunnerCli
+      |
+    ScenarioFormat
+      |
+    Execution
+      |
+    Automation
+
+Scenarioの解析、実行、UI自動化は
+それぞれ異なる責務を持つ。
+
+### ScenarioFormat
+
+配置先：
+
+`ScenarioRunner.Engine/ScenarioFormat/`
+
+主な責務は以下のとおり。
+
+- Scenarioファイルの解析
+- コマンド種別の識別
+- 引数の解析
+- Scenario構造の検証
+- コマンドや引数の妥当性検証
+- 行番号を含むエラー情報の管理
+
+主な調査対象は以下のとおり。
+
+- Scenario
+- ScenarioStep
+- ScenarioCommandType
+- ScenarioParser
+- ScenarioValidator
+
+構文解析処理からGui.exeの直接操作を行わない。
+
+Scenarioの構文としての妥当性と、
+実行時のUI状態に依存する妥当性を区別する。
+
+### Execution
+
+配置先：
+
+`ScenarioRunner.Engine/Execution/`
+
+主な責務は以下のとおり。
+
+- Scenarioの実行制御
+- コマンドの振り分け
+- Scenario実行中の状態管理
+- 実行結果の管理
+- 失敗、キャンセル、終了処理
+- ログおよび失敗時の証跡との連携
+
+主な調査対象は以下のとおり。
+
+- ScenarioExecutor
+- ScenarioCommandExecutor
+- ScenarioExecutionContext
+- ScenarioExecutionResult
+- ScenarioExecutionOptions
+
+ScenarioExecutorはScenario全体の実行を制御する。
+
+ScenarioCommandExecutorは個別コマンドを
+適切な処理へ振り分ける。
+
+コマンドの具体的なUI探索・操作処理を
+Executorに集中させない。
+
+Scenario間で実行状態が不用意に共有されないようにする。
+
+正常終了、実行失敗、キャンセルを区別する。
+
+### Automation
+
+配置先：
+
+`ScenarioRunner.Engine/Automation/`
+
+UI自動化に必要な実装詳細を扱う。
+
+主な配置と責務は以下のとおり。
+
+| ディレクトリ | 主な責務 |
+|---|---|
+| Operator/ | UI操作、機能単位の操作 |
+| Waiter/ | 操作可能状態や完了条件の待機 |
+| Definition/ | UI自動化に関する定義 |
+| Model/ | UI自動化に関する状態やモデル |
+| Interop/ | Win32 APIなどとの連携 |
+| Layout/ | ウィンドウ配置など |
+| Capture/ | スクリーンショットなどの取得 |
+| Watcher/ | ファイル生成などの監視 |
+
+具体的な責務や配置は現行実装を確認する。
+
+### Operator
+
+Operatorでは、汎用的なUI操作と
+ShikigamiApp固有の機能操作を区別する。
+
+汎用的なOperatorは、Button、ComboBox、TextBoxなどの
+操作手段を提供する。
+
+機能単位のOperatorは、式神選択、御魂入力、
+SaveData操作、計算などの試験上の操作を提供する。
+
+機能単位のOperatorは、必要に応じて
+既存の汎用Operatorや関連Operatorを利用する。
+
+新しいUIコントロールを操作する場合は、
+既存の汎用Operatorで対応可能か確認する。
+
+汎用OperatorにShikigamiApp固有のコマンド仕様を
+不用意に持ち込まない。
+
+逆に、機能単位のOperatorから直接FlaUIやWin32 APIを
+使用する前に、既存の抽象化を利用できるか確認する。
+
+### Waiter
+
+待機処理は原則として、対象の操作可能状態や
+処理の完了条件を確認する方式とする。
+
+固定時間の待機を追加する前に、
+実際に待つべき条件を特定する。
+
+待機条件、タイムアウト、キャンセル、
+対象の消失や再生成を考慮する。
+
+操作が発行されたことと、
+その操作の結果としてUIが利用可能になったことを区別する。
+
+### UI要素の探索とキャッシュ
+
+UI要素を探索する場合は、既存の探索処理、
+セッション管理、キャッシュを確認する。
+
+特に以下の現行実装を必要に応じて参照する。
+
+- `ScenarioRunner.Engine/Automation/AutomationElementMap.cs`
+
+キャッシュを追加・変更する場合は、
+取得コストだけでなく有効期間と無効化条件を考慮する。
+
+Gui.exeの終了・再起動、ウィンドウの再生成、
+モーダルダイアログの表示・終了などによって、
+取得済みの要素が無効になる可能性を考慮する。
+
+不要な再探索を削減することと、
+無効になった要素を再利用しないことを両立させる。
+
+### ウィンドウと座標
+
+ウィンドウの位置、サイズ、フレーム、
+クライアント領域、画面座標を混同しない。
+
+必要に応じて以下の実装を参照する。
+
+- `ScenarioRunner.Engine/Automation/Interop/WindowFrameHelper.cs`
+
+UI要素を識別して操作できる場合は、
+画面上の固定座標に依存する操作を不用意に導入しない。
+
+スクリーンショット取得やウィンドウ配置など、
+座標が必要な処理では座標系と変換条件を明確にする。
+
+## 新規コマンド追加時の確認事項
+
+新しいScenarioコマンドを追加する場合は、
+必要に応じて以下を確認する。
+
+1. コマンドの目的と試験上の意味
+2. 既存コマンドとの責務重複
+3. キーワード、引数、記述形式
+4. 構文解析と入力検証
+5. ScenarioCommandTypeへの追加
+6. ScenarioCommandExecutorでの振り分け
+7. 機能単位のOperator
+8. 必要な汎用OperatorやWaiter
+9. 実行時の完了条件と異常系
+10. ScenarioExecutionContextへの影響
+11. ScenarioRunnerTestへのテスト追加
+12. 実際のE2E Scenarioの追加
+13. ScenarioFormat.mdの更新
+14. 関連するコマンド連携図の追加・更新
+
+すべての項目に対して新規クラスや変更を
+必要とするわけではない。
+
+既存の実装を再利用できる場合は再利用する。
+
+変更するファイルと責務の所在を、
+実装前に明確にする。
+
+## E2E試験の作成
+
+新しいScenarioを作成する場合は、
+既存Scenarioの配置、命名規則、試験粒度を確認する。
+
+試験の目的、事前条件、操作、期待結果を明確にする。
+
+本番機能を検証する試験では、
+可能な限りGui.exeの通常の操作経路を利用する。
+
+試験対象の本番処理を迂回して結果を生成することを、
+その本番処理の成功検証として扱わない。
+
+異常状態の作成を目的とする場合は、
+既存の異常系コマンドやテストデータ操作の方針を確認する。
+
+障害注入や内部状態の詳細な検証については、
+GuiTestなどの単体テストで扱う方が適切な場合もある。
+
+単体テストとE2E試験の責務を混同しない。
+
+## 性能改善
+
+性能改善は既存動作と試験の信頼性を維持した上で行う。
+
+主な調査対象は以下のとおり。
+
+- UI Automationによる要素探索
+- 同一要素や値の不要な再取得
+- ウィンドウ探索
+- Waiterによる待機
+- ダイアログ探索
+- Gui側のイベント処理や初期化
+- GitHub Actions Runnerの実行環境
+
+性能改善前にボトルネックを計測し、
+変更後は同等の条件で再計測する。
+
+Scenarioの成功件数、試験内容、計測条件を確認せずに
+実行時間だけを比較しない。
+
+GitHub Actions RunnerにはCPUなどの個体差があるため、
+単発の測定値だけで性能改善効果を断定しない。
+
+必要に応じて既存の計測・解析スクリプトを利用する。
+
+Gui内部の処理がボトルネックである場合は、
+ScenarioRunnerだけで解決しようとせず、
+ShikigamiApp側の計測結果も確認する。
+
+性能改善のために必要な検証や待機条件を削除しない。
+
+## Documentの構成と参照方法
+
+ScenarioRunnerの設計資料は
+`Document/ScenarioRunner/` に配置される。
+
+    Document/ScenarioRunner/
+    ├── Specification/
+    │   └── ScenarioFormat.md
+    ├── Diagram/
+    │   ├── class_diagram.wsd
+    │   ├── automation_class_diagram.wsd
+    │   ├── scenario_execution_flow.wsd
+    │   └── CommandInteraction/
+    └── Optimization/
+        ├── PerformanceOptimization.md
+        └── Diagram/
+
+以下は `Document/ScenarioRunner/` を基準とした
+相対パスである。
+
+| 調査対象 | 参照先 |
+|---|---|
+| Scenario構文、コマンド仕様 | `Specification/ScenarioFormat.md` |
+| 全体のクラス構成 | `Diagram/class_diagram.wsd` |
+| UI自動化のクラス構成 | `Diagram/automation_class_diagram.wsd` |
+| Scenario実行フロー | `Diagram/scenario_execution_flow.wsd` |
+| 個別コマンドの処理連携 | `Diagram/CommandInteraction/` |
+| 性能改善の経緯と設計 | `Optimization/PerformanceOptimization.md` |
+| UI要素のキャッシュ | `Optimization/Diagram/AutomationCacheLifecycle.wsd` |
+| UI AutomationとWin32の連携 | `Optimization/Diagram/UiAutomationAndWin32.wsd` |
+| ウィンドウ探索 | `Optimization/Diagram/WindowSearchStrategy.wsd` |
+
+### コマンド連携図
+
+`Diagram/CommandInteraction/` 配下には、
+機能単位でコマンド連携図が分類されている。
+
+- Calculation/
+- Dialog/
+- Gui/
+- Input/
+- Mitama/
+- SaveData/
+- Shikigami/
+- ShikigamiData/
+- Snapshot/
+
+コマンド連携図を追加する場合は、
+対象の機能と既存の分類を確認する。
+
+単に操作するコントロールの種類によって
+図の配置を決定しない。
+
+すべての図を参照する必要はない。
+対象コマンドと直接関係する図から調査する。
+
+資料が移動、追加、更新されている場合は
+現行のワークスペースを優先する。
+
+## テスト
+
+`ScenarioRunnerTest/` では主にScenario解析、
+構文検証などの処理を検証する。
+
+コマンド追加時には必要に応じて以下を確認する。
+
+- 正常なコマンドの解析
+- 引数不足
+- 不正な引数
+- 未対応のコマンド
+- Scenario構造との整合性
+- エラー情報と行番号
+- 既存コマンドとの互換性
+
+実際のGui.exeに対する操作の成立や
+アプリケーションの状態変化は、
+対応するE2E Scenarioによって検証する。
+
+既存ScenarioがPASSすることと、
+新規機能の必要な条件が網羅されていることを区別する。
+
+## 関連Skill
+
+必要に応じて以下のSkillを参照する。
+
+- `.github/skills/shikigami-app-domain/SKILL.md`
+  - 試験対象であるShikigamiAppのドメイン知識と設計
+- `.github/skills/document-maintenance/SKILL.md`
+  - Scenario形式などのMarkdown仕様書の保守
+- `.github/skills/plantuml-maintenance/SKILL.md`
+  - コマンド連携図などのPlantUML図とPDFの保守
+- `.github/skills/test-coverage-audit/SKILL.md`
+  - テストカバレッジの調査
+
+共通の作業規則、変更範囲、禁止事項については
+`.github/copilot-instructions.md` に従う。
