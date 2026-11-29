@@ -7,6 +7,7 @@ using Gui.Logging;
 using Gui.Model;
 using Gui.Validation;
 using System;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace Gui.Operator
@@ -98,32 +99,21 @@ namespace Gui.Operator
 
 		public void InitializeSetEffectComboBoxes()
 		{
+			string[] candidates = MitamaEffectValueDefinition.SetEffectCandidates.ToArray();
+
 			foreach (ComboBox comboBox in mControls.SetEffects)
 			{
-				mComboBoxOperator.SetItems(comboBox, "SetEffect",
-					DisplayText.NONE,
-					DisplayText.CRITICAL_RATE,
-					DisplayText.CRITICAL_DAMAGE,
-					DisplayText.EFFECT_HIT,
-					DisplayText.EFFECT_RESIST,
-					DisplayText.ADDITIONAL_ATTACK_RATE,
-					DisplayText.ADDITIONAL_HP_RATE,
-					DisplayText.ADDITIONAL_DEFENSE_RATE);
+				mComboBoxOperator.SetItems(comboBox, "SetEffect", candidates);
 			}
 		}
 
 		public void InitializeUniqueEffectComboBoxes()
 		{
+			string[] candidates = MitamaEffectValueDefinition.UniqueEffectCandidates.ToArray();
+
 			foreach (ComboBox comboBox in mControls.UniqueEffects)
 			{
-				mComboBoxOperator.SetItems(comboBox, "UniqueEffect",
-					DisplayText.NONE,
-					DisplayText.CRITICAL_RATE,
-					DisplayText.EFFECT_HIT,
-					DisplayText.EFFECT_RESIST,
-					DisplayText.ADDITIONAL_ATTACK_RATE,
-					DisplayText.ADDITIONAL_HP_RATE,
-					DisplayText.ADDITIONAL_DEFENSE_RATE);
+				mComboBoxOperator.SetItems(comboBox, "UniqueEffect", candidates);
 			}
 		}
 

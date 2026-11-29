@@ -71,6 +71,7 @@
     <Compile Include="Converter\StatValueConverter.cs" />
     <Compile Include="Definition\AppPath.cs" />
     <Compile Include="Definition\DisplayText.cs" />
+    <Compile Include="Definition\MitamaEffectValueDefinition.cs" />
     <Compile Include="Definition\SaveDataFileDefinition.cs" />
     <Compile Include="Dialog\SaveDataLoadDialog.cs">
       <SubType>Form</SubType>
