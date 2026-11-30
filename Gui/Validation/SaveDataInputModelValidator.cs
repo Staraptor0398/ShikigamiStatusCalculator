@@ -1,4 +1,3 @@
-
 using Gui.Form.Control;
 using Gui.Model;
 using System;
@@ -13,6 +12,11 @@ namespace Gui.Validation
 			if (inputModel == null || inputModel.Mitamas == null || inputModel.SetEffects == null || inputModel.UniqueEffects == null)
 			{
 				throw new InvalidOperationException("SaveData input model is incomplete.");
+			}
+
+			if (inputModel.SetEffectMode != SetEffectMode.TwoSet)
+			{
+				throw new InvalidOperationException("The current UI does not support this SetEffectMode.");
 			}
 
 			if (slots == null || setEffectComboBoxes == null || uniqueEffectComboBoxes == null)

@@ -53,11 +53,46 @@ namespace SaveData.Migration
 						root = new Dictionary<string, object> { ["Version"] = 2, ["Data"] = root };
 						version = 2;
 						break;
+					case 2:
+						migrateSetEffectMode(root, targetVersion.Type);
+						root["Version"] = 3;
+						version = 3;
+						break;
 					default:
 						throw new NotSupportedException($"Unsupported save data version: {version}");
 				}
 			}
 			return JsonMigrationWriter.Write(root);
+		}
+
+		private static void migrateSetEffectMode(Dictionary<string, object> root, SaveDataType type)
+		{
+			if (!root.TryGetValue("Data", out object dataValue) || !(dataValue is Dictionary<string, object> data))
+			{
+				throw new FormatException("Save data Data must be an object.");
+			}
+
+			Dictionary<string, object> mitamaSet;
+			if (type == SaveDataType.MitamaSet)
+			{
+				mitamaSet = data;
+			}
+			else if (type == SaveDataType.Build || type == SaveDataType.CalculationSnapshot)
+			{
+				if (!data.TryGetValue("MitamaSet", out object mitamaSetValue) ||
+					!(mitamaSetValue is Dictionary<string, object> nestedMitamaSet))
+				{
+					throw new FormatException("Save data MitamaSet must be an object.");
+				}
+
+				mitamaSet = nestedMitamaSet;
+			}
+			else
+			{
+				throw new NotSupportedException($"Unsupported save data type: {type}");
+			}
+
+			mitamaSet["SetEffectMode"] = "TwoSet";
 		}
 
 		private static void migrateMitamaSet(Dictionary<string, object> set)

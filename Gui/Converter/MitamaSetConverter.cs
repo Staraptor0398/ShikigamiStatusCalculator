@@ -1,5 +1,6 @@
 using Gui.Model;
 using SaveData.Model;
+using System;
 using System.Linq;
 
 namespace Gui.Converter
@@ -30,6 +31,7 @@ namespace Gui.Converter
 
 			return new MitamaSetSaveData
 			{
+				SetEffectMode = getSetEffectModeText(inputModel.SetEffectMode),
 				Mitamas = inputModel.Mitamas.Select((mitama, index) => MitamaConverter.ToSaveData(index + 1, mitama)).ToList(),
 				SetEffects = inputModel.SetEffects.Select(SetEffectConverter.ToSaveData).ToList(),
 				UniqueEffects = inputModel.UniqueEffects.Select(SetEffectConverter.ToSaveData).ToList()
@@ -60,10 +62,37 @@ namespace Gui.Converter
 
 			return new MitamaSetInputModel
 			{
+				SetEffectMode = getSetEffectMode(saveData.SetEffectMode),
 				Mitamas = saveData.Mitamas.Select(MitamaConverter.ToInputModel).ToList(),
 				SetEffects = saveData.SetEffects.Select(SetEffectConverter.ToInputModel).ToList(),
 				UniqueEffects = saveData.UniqueEffects.Select(SetEffectConverter.ToInputModel).ToList()
 			};
+		}
+
+		private static string getSetEffectModeText(SetEffectMode mode)
+		{
+			switch (mode)
+			{
+				case SetEffectMode.TwoSet:
+					return "TwoSet";
+				case SetEffectMode.SixSet:
+					return "SixSet";
+				default:
+					throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unsupported SetEffectMode.");
+			}
+		}
+
+		private static SetEffectMode getSetEffectMode(string mode)
+		{
+			switch (mode)
+			{
+				case "TwoSet":
+					return SetEffectMode.TwoSet;
+				case "SixSet":
+					return SetEffectMode.SixSet;
+				default:
+					throw new FormatException($"Unsupported SetEffectMode: {mode}");
+			}
 		}
 	}
 }
