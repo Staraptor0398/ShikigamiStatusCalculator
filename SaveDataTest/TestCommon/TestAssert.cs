@@ -44,6 +44,7 @@ namespace SaveDataTest.TestCommon
 				return;
 			}
 
+			Assert.AreEqual(expected.SetEffectMode, actual.SetEffectMode);
 			assertListEqual(expected.Mitamas, actual.Mitamas, AreEqual);
 			assertListEqual(expected.SetEffects, actual.SetEffects, AreEqual);
 			assertListEqual(expected.UniqueEffects, actual.UniqueEffects, AreEqual);

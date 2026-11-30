@@ -15,7 +15,7 @@ namespace SaveDataTest.TestCase
 				string filePath = directory.WriteFile("V1.mitama.json", SaveDataTestData.V1_MITAMA_SET_JSON);
 
 				MitamaSetSaveData actual = SaveDataAccess.LoadMitamaSet(filePath);
-				MitamaSetSaveData expected = SaveDataTestData.CreateMitamaSet();
+				MitamaSetSaveData expected = SaveDataTestData.CreateMitamaSet("TwoSet");
 
 				TestAssert.AreEqual(expected, actual);
 			}
@@ -29,7 +29,7 @@ namespace SaveDataTest.TestCase
 				string filePath = directory.WriteFile("V1.build.json", SaveDataTestData.V1_BUILD_JSON);
 
 				BuildSaveData actual = SaveDataAccess.LoadBuild(filePath);
-				BuildSaveData expected = SaveDataTestData.CreateBuild();
+				BuildSaveData expected = SaveDataTestData.CreateBuild("TwoSet");
 
 				TestAssert.AreEqual(expected, actual);
 			}
@@ -43,7 +43,7 @@ namespace SaveDataTest.TestCase
 				string filePath = directory.WriteFile("V1.snapshot.json", SaveDataTestData.V1_SNAPSHOT_JSON);
 
 				CalculationSnapshotSaveData actual = SaveDataAccess.LoadSnapshot(filePath);
-				CalculationSnapshotSaveData expected = SaveDataTestData.CreateSnapshot();
+				CalculationSnapshotSaveData expected = SaveDataTestData.CreateSnapshot("TwoSet");
 
 				TestAssert.AreEqual(expected, actual);
 			}
@@ -52,45 +52,78 @@ namespace SaveDataTest.TestCase
 		[TestMethod]
 		public void SaveLoadMitamaSet_CurrentVersion()
 		{
-			using (var directory = new TemporaryTestDirectory())
+			foreach (string mode in new[] { "TwoSet", "SixSet" })
 			{
-				string filePath = directory.GetFilePath("Current.mitama.json");
-				MitamaSetSaveData expected = SaveDataTestData.CreateMitamaSet();
+				using (var directory = new TemporaryTestDirectory())
+				{
+					string filePath = directory.GetFilePath("Current.mitama.json");
+					MitamaSetSaveData expected = SaveDataTestData.CreateMitamaSet(mode);
 
-				SaveDataAccess.SaveMitamaSet(filePath, expected);
-				MitamaSetSaveData actual = SaveDataAccess.LoadMitamaSet(filePath);
+					SaveDataAccess.SaveMitamaSet(filePath, expected);
+					Assert.AreEqual(3, JsonDataAccess.GetVersion(JsonDataAccess.ReadText(filePath)));
+					MitamaSetSaveData actual = SaveDataAccess.LoadMitamaSet(filePath);
 
-				TestAssert.AreEqual(expected, actual);
+					TestAssert.AreEqual(expected, actual);
+				}
 			}
 		}
 
 		[TestMethod]
 		public void SaveLoadBuild_CurrentVersion()
 		{
-			using (var directory = new TemporaryTestDirectory())
+			foreach (string mode in new[] { "TwoSet", "SixSet" })
 			{
-				string filePath = directory.GetFilePath("Current.build.json");
-				BuildSaveData expected = SaveDataTestData.CreateBuild();
+				using (var directory = new TemporaryTestDirectory())
+				{
+					string filePath = directory.GetFilePath("Current.build.json");
+					BuildSaveData expected = SaveDataTestData.CreateBuild(mode);
 
-				SaveDataAccess.SaveBuild(filePath, expected);
-				BuildSaveData actual = SaveDataAccess.LoadBuild(filePath);
+					SaveDataAccess.SaveBuild(filePath, expected);
+					Assert.AreEqual(3, JsonDataAccess.GetVersion(JsonDataAccess.ReadText(filePath)));
+					BuildSaveData actual = SaveDataAccess.LoadBuild(filePath);
 
-				TestAssert.AreEqual(expected, actual);
+					TestAssert.AreEqual(expected, actual);
+				}
 			}
 		}
 
 		[TestMethod]
 		public void SaveLoadSnapshot_CurrentVersion()
 		{
+			foreach (string mode in new[] { "TwoSet", "SixSet" })
+			{
+				using (var directory = new TemporaryTestDirectory())
+				{
+					string filePath = directory.GetFilePath("Current.snapshot.json");
+					CalculationSnapshotSaveData expected = SaveDataTestData.CreateSnapshot(mode);
+
+					SaveDataAccess.SaveSnapshot(filePath, expected);
+					Assert.AreEqual(3, JsonDataAccess.GetVersion(JsonDataAccess.ReadText(filePath)));
+					CalculationSnapshotSaveData actual = SaveDataAccess.LoadSnapshot(filePath);
+
+					TestAssert.AreEqual(expected, actual);
+				}
+			}
+		}
+
+		[TestMethod]
+		public void LoadMitamaSet_V3MissingModeDoesNotDefault()
+		{
 			using (var directory = new TemporaryTestDirectory())
 			{
-				string filePath = directory.GetFilePath("Current.snapshot.json");
-				CalculationSnapshotSaveData expected = SaveDataTestData.CreateSnapshot();
+				string json = @"{
+  ""Version"": 3,
+  ""Data"": {
+    ""Mitamas"": [],
+    ""SetEffects"": [],
+    ""UniqueEffects"": []
+  }
+}";
+				string filePath = directory.WriteFile("MissingMode.mitama.json", json);
 
-				SaveDataAccess.SaveSnapshot(filePath, expected);
-				CalculationSnapshotSaveData actual = SaveDataAccess.LoadSnapshot(filePath);
+				MitamaSetSaveData actual = SaveDataAccess.LoadMitamaSet(filePath);
 
-				TestAssert.AreEqual(expected, actual);
+				Assert.IsNull(actual.SetEffectMode);
 			}
 		}
 
