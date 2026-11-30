@@ -521,9 +521,9 @@ jobs:
 
           try {
 
-              $ffmpegUrl = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-15-12-40/ffmpeg-n9.0.2-57-gd838f9f9ae-win64-gpl-9.0.zip"
+              $ffmpegUrl = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-win64-gpl-9.0.zip"
 
-              $expectedHash = "11b387a88ad24ee6d78bae7d24a2417834737e6ac00f0a36ca67fead1e924eff"
+              $expectedHash = "693f3e224bc184b40524a62ca47526cfebaf2504414021b92fe75f677ad868b9"
 
               $ffmpegDirectory = Join-Path $PWD "Tools\FFmpeg"
               $archivePath = Join-Path $env:RUNNER_TEMP "ffmpeg.zip"
