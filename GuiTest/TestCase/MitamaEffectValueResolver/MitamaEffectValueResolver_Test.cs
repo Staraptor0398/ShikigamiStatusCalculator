@@ -1,5 +1,6 @@
 using Gui.ControlSet;
 using Gui.Definition;
+using Gui.Function;
 using Gui.Form.Control;
 using Gui.Logging;
 using Gui.Model;
@@ -175,33 +176,164 @@ namespace GuiTest.TestCase
 		[TestMethod]
 		public void OperatorInitializesEffectComboBoxesInDefinitionOrder()
 		{
-			using (var setEffectComboBox = new ComboBox())
-			using (var uniqueEffectComboBox = new ComboBox())
+			using (var radioPanel = new Panel())
+			using (var mainStatComboBox = new ComboBox())
+			using (var mainStatValueTextBox = new TextBox())
+			using (var subStatComboBox = new ComboBox())
+			using (var subStatValueTextBox = new TextBox())
 			{
-				var tracker = new PerformanceTracker();
-				var comboBoxOperator = new ComboBoxOperator(tracker);
-				var controls = new MitamaInputControlSet(
-					Array.Empty<MitamaSlotInputControl>(),
-					new[] { setEffectComboBox },
-					new[] { uniqueEffectComboBox });
-				var inputOperator = new MitamaInputOperator(controls, comboBoxOperator, tracker);
+				RadioButton twoSetRadioButton = new RadioButton { Checked = true };
+				RadioButton sixSetRadioButton = new RadioButton();
+				radioPanel.Controls.Add(twoSetRadioButton);
+				radioPanel.Controls.Add(sixSetRadioButton);
 
-				inputOperator.InitializeSetEffectComboBoxes();
-				inputOperator.InitializeUniqueEffectComboBoxes();
+				ComboBox[] setEffectComboBoxes = Enumerable.Range(0, 3).Select(_ => new ComboBox()).ToArray();
+				ComboBox[] uniqueEffectComboBoxes = Enumerable.Range(0, 6).Select(_ => new ComboBox()).ToArray();
 
-				CollectionAssert.AreEqual(
-					mExpectedSetEffects.Select(effect => effect.Key).ToArray(),
-					setEffectComboBox.Items.Cast<string>().ToArray());
-				CollectionAssert.AreEqual(
-					mExpectedUniqueEffects.Select(effect => effect.Key).ToArray(),
-					uniqueEffectComboBox.Items.Cast<string>().ToArray());
-				Assert.AreEqual(-1, setEffectComboBox.SelectedIndex);
-				Assert.AreEqual(string.Empty, setEffectComboBox.Text);
-				Assert.AreEqual(-1, uniqueEffectComboBox.SelectedIndex);
-				Assert.AreEqual(string.Empty, uniqueEffectComboBox.Text);
+				try
+				{
+					var slot = new MitamaSlotInputControl
+					{
+						MainStatComboBox = mainStatComboBox,
+						MainValueTextBox = mainStatValueTextBox,
+						SubStats = new[]
+						{
+							new SubStatInputControl
+							{
+								TypeComboBox = subStatComboBox,
+								ValueTextBox = subStatValueTextBox
+							}
+						}
+					};
+					mainStatComboBox.Text = DisplayText.ATTACK;
+					mainStatValueTextBox.Text = "123";
+					subStatComboBox.Text = DisplayText.SPEED;
+					subStatValueTextBox.Text = "8";
 
-				Assert.AreEqual(1, tracker.GetSnapshot().Single(item => item.Target == "SetEffect.AddRange").Count);
-				Assert.AreEqual(1, tracker.GetSnapshot().Single(item => item.Target == "UniqueEffect.AddRange").Count);
+					var tracker = new PerformanceTracker();
+					var comboBoxOperator = new ComboBoxOperator(tracker);
+					var controls = new MitamaInputControlSet(
+						new[] { slot },
+						setEffectComboBoxes,
+						uniqueEffectComboBoxes,
+						twoSetRadioButton,
+						sixSetRadioButton);
+					var inputOperator = new MitamaInputOperator(controls, comboBoxOperator, tracker);
+					var changedSources = new List<string>();
+					var inputFunction = new MitamaInputFunction(inputOperator, tracker, changedSources.Add, () => false);
+
+					inputOperator.InitializeSetEffectComboBoxes();
+					inputOperator.InitializeUniqueEffectComboBoxes();
+					inputFunction.RegisterInputChangedEvents();
+
+					CollectionAssert.AreEqual(
+						mExpectedSetEffects.Select(effect => effect.Key).ToArray(),
+						setEffectComboBoxes[0].Items.Cast<string>().ToArray());
+					CollectionAssert.AreEqual(
+						mExpectedUniqueEffects.Select(effect => effect.Key).ToArray(),
+						uniqueEffectComboBoxes[0].Items.Cast<string>().ToArray());
+					Assert.AreEqual(SetEffectMode.TwoSet, inputOperator.GetSetEffectMode());
+					Assert.IsTrue(twoSetRadioButton.Checked);
+					Assert.IsFalse(sixSetRadioButton.Checked);
+					Assert.IsTrue(setEffectComboBoxes.All(comboBox => comboBox.Enabled));
+					Assert.IsTrue(uniqueEffectComboBoxes.All(comboBox => comboBox.Enabled));
+
+					var initialMeasurements = tracker.GetSnapshot();
+					Assert.AreEqual(3, initialMeasurements.Single(item => item.Target == "SetEffect.AddRange").Count);
+					Assert.AreEqual(6, initialMeasurements.Single(item => item.Target == "UniqueEffect.AddRange").Count);
+
+					setEffectComboBoxes[0].SelectedItem = DisplayText.CRITICAL_RATE;
+					setEffectComboBoxes[1].SelectedItem = DisplayText.CRITICAL_DAMAGE;
+					uniqueEffectComboBoxes[0].SelectedItem = DisplayText.CRITICAL_RATE;
+					MitamaSetInputModel twoSetInput = inputOperator.CreateInputModel();
+					Assert.AreEqual(SetEffectMode.TwoSet, twoSetInput.SetEffectMode);
+					Assert.HasCount(3, twoSetInput.SetEffects);
+					Assert.HasCount(6, twoSetInput.UniqueEffects);
+					Assert.AreEqual("15", twoSetInput.SetEffects[0].Stat.ValueText);
+					Assert.AreEqual("20", twoSetInput.SetEffects[1].Stat.ValueText);
+					changedSources.Clear();
+
+					sixSetRadioButton.Checked = true;
+
+					Assert.HasCount(1, changedSources);
+					Assert.AreEqual("Input.SetEffectMode", changedSources[0]);
+					Assert.AreEqual(SetEffectMode.SixSet, inputOperator.GetSetEffectMode());
+					Assert.IsFalse(twoSetRadioButton.Checked);
+					Assert.IsTrue(sixSetRadioButton.Checked);
+					CollectionAssert.AreEqual(
+						mExpectedSixSetEffects.Select(effect => effect.Key).ToArray(),
+						setEffectComboBoxes[0].Items.Cast<string>().ToArray());
+					Assert.IsTrue(setEffectComboBoxes[0].Enabled);
+					Assert.IsFalse(setEffectComboBoxes[1].Enabled);
+					Assert.IsFalse(setEffectComboBoxes[2].Enabled);
+					Assert.IsTrue(uniqueEffectComboBoxes.All(comboBox => !comboBox.Enabled));
+					Assert.IsTrue(setEffectComboBoxes.All(comboBox => comboBox.SelectedIndex == -1));
+					Assert.IsTrue(uniqueEffectComboBoxes.All(comboBox => comboBox.SelectedIndex == -1));
+
+					setEffectComboBoxes[0].SelectedItem = DisplayText.CRITICAL_RATE;
+					setEffectComboBoxes[1].SelectedItem = DisplayText.CRITICAL_RATE;
+					uniqueEffectComboBoxes[0].SelectedItem = DisplayText.CRITICAL_RATE;
+
+					MitamaSetInputModel sixSetInput = inputOperator.CreateInputModel();
+
+					Assert.AreEqual(SetEffectMode.SixSet, sixSetInput.SetEffectMode);
+					Assert.HasCount(1, sixSetInput.Mitamas);
+					Assert.HasCount(3, sixSetInput.SetEffects);
+					Assert.HasCount(6, sixSetInput.UniqueEffects);
+					Assert.AreEqual("75", sixSetInput.SetEffects[0].Stat.ValueText);
+					Assert.AreEqual("", sixSetInput.SetEffects[1].Stat.Type);
+					Assert.AreEqual("0", sixSetInput.SetEffects[1].Stat.ValueText);
+					Assert.AreEqual("", sixSetInput.UniqueEffects[0].Stat.Type);
+					Assert.AreEqual("0", sixSetInput.UniqueEffects[0].Stat.ValueText);
+					Assert.AreEqual(DisplayText.ATTACK, sixSetInput.Mitamas[0].MainStat.Type);
+					Assert.AreEqual("123", sixSetInput.Mitamas[0].MainStat.ValueText);
+					Assert.AreEqual(DisplayText.SPEED, sixSetInput.Mitamas[0].SubStat[0].Type);
+					Assert.AreEqual("8", sixSetInput.Mitamas[0].SubStat[0].ValueText);
+
+					setEffectComboBoxes[0].SelectedItem = DisplayText.SPEED;
+					Assert.AreEqual("50", inputOperator.CreateInputModel().SetEffects[0].Stat.ValueText);
+					changedSources.Clear();
+
+					inputFunction.SetSetEffectMode(SetEffectMode.TwoSet);
+
+					Assert.HasCount(1, changedSources);
+					Assert.AreEqual("Input.SetEffectMode", changedSources[0]);
+					Assert.AreEqual(SetEffectMode.TwoSet, inputOperator.GetSetEffectMode());
+					Assert.IsTrue(twoSetRadioButton.Checked);
+					Assert.IsTrue(setEffectComboBoxes.All(comboBox => comboBox.Enabled));
+					Assert.IsTrue(uniqueEffectComboBoxes.All(comboBox => comboBox.Enabled));
+					Assert.IsTrue(setEffectComboBoxes.All(comboBox => comboBox.SelectedIndex == -1));
+					Assert.IsTrue(uniqueEffectComboBoxes.All(comboBox => comboBox.SelectedIndex == -1));
+					Assert.AreEqual(9, tracker.GetSnapshot().Single(item => item.Target == "SetEffect.AddRange").Count);
+
+					inputFunction.SetSetEffectMode(SetEffectMode.TwoSet);
+					Assert.HasCount(1, changedSources);
+					Assert.AreEqual(9, tracker.GetSnapshot().Single(item => item.Target == "SetEffect.AddRange").Count);
+
+					inputFunction.SetSetEffectMode(SetEffectMode.SixSet);
+					setEffectComboBoxes[0].SelectedItem = DisplayText.SPEED;
+					inputFunction.Clear();
+
+					Assert.AreEqual(SetEffectMode.TwoSet, inputOperator.GetSetEffectMode());
+					Assert.IsTrue(twoSetRadioButton.Checked);
+					Assert.IsTrue(setEffectComboBoxes.All(comboBox => comboBox.Enabled));
+					Assert.IsTrue(uniqueEffectComboBoxes.All(comboBox => comboBox.Enabled));
+					Assert.IsTrue(setEffectComboBoxes.All(comboBox => comboBox.SelectedIndex == -1));
+					Assert.IsTrue(uniqueEffectComboBoxes.All(comboBox => comboBox.SelectedIndex == -1));
+					Assert.AreEqual("", inputOperator.CreateInputModel().Mitamas[0].MainStat.Type);
+				}
+				finally
+				{
+					foreach (ComboBox comboBox in setEffectComboBoxes)
+					{
+						comboBox.Dispose();
+					}
+
+					foreach (ComboBox comboBox in uniqueEffectComboBoxes)
+					{
+						comboBox.Dispose();
+					}
+				}
 			}
 		}
 	}

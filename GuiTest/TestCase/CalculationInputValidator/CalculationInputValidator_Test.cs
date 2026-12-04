@@ -125,5 +125,79 @@ namespace GuiTest.TestCase
 
 			Assert.AreEqual(CalculationInputValidationOutcome.EFFECT_SLOT_COUNT_EXCEEDS_EQUIPPED_SLOTS, actual);
 		}
+
+		[TestMethod]
+		public void SixSetEffectRequiresSixEquippedMitama()
+		{
+			MitamaSetInputModel inputModel = loadValidInputModel();
+			inputModel.SetEffectMode = SetEffectMode.SixSet;
+			clearEffects(inputModel);
+			inputModel.SetEffects[0].Stat.Type = DisplayText.SPEED;
+			setEquippedMitamaCount(inputModel, 6);
+
+			Assert.AreEqual(
+				CalculationInputValidationOutcome.SUCCESS,
+				CalculationInputValidator.Validate(inputModel));
+
+			setEquippedMitamaCount(inputModel, 5);
+
+			Assert.AreEqual(
+				CalculationInputValidationOutcome.EFFECT_SLOT_COUNT_EXCEEDS_EQUIPPED_SLOTS,
+				CalculationInputValidator.Validate(inputModel));
+		}
+
+		[TestMethod]
+		public void SixSetModeWithoutEffectDoesNotRequireSixEquippedMitama()
+		{
+			MitamaSetInputModel inputModel = loadValidInputModel();
+			inputModel.SetEffectMode = SetEffectMode.SixSet;
+			clearEffects(inputModel);
+			inputModel.SetEffects[0].Stat.Type = DisplayText.NONE;
+			setEquippedMitamaCount(inputModel, 1);
+
+			Assert.AreEqual(
+				CalculationInputValidationOutcome.SUCCESS,
+				CalculationInputValidator.Validate(inputModel));
+		}
+
+		[TestMethod]
+		public void UndefinedSetEffectModeIsRejected()
+		{
+			MitamaSetInputModel inputModel = loadValidInputModel();
+			inputModel.SetEffectMode = (SetEffectMode)int.MaxValue;
+
+			Assert.ThrowsExactly<ArgumentOutOfRangeException>(
+				() => CalculationInputValidator.Validate(inputModel));
+		}
+
+		private static void clearEffects(MitamaSetInputModel inputModel)
+		{
+			foreach (SetEffectInputModel effect in inputModel.SetEffects)
+			{
+				effect.Stat.Type = DisplayText.NONE;
+				effect.Stat.ValueText = "0";
+			}
+
+			foreach (SetEffectInputModel effect in inputModel.UniqueEffects)
+			{
+				effect.Stat.Type = DisplayText.NONE;
+				effect.Stat.ValueText = "0";
+			}
+		}
+
+		private static void setEquippedMitamaCount(MitamaSetInputModel inputModel, int count)
+		{
+			for (int i = count; i < inputModel.Mitamas.Count; i++)
+			{
+				inputModel.Mitamas[i].MainStat.Type = "";
+				inputModel.Mitamas[i].MainStat.ValueText = "";
+
+				foreach (StatValueInputModel subStat in inputModel.Mitamas[i].SubStat)
+				{
+					subStat.Type = DisplayText.NONE;
+					subStat.ValueText = "";
+				}
+			}
+		}
 	}
 }
