@@ -87,6 +87,12 @@ namespace Gui.Form.Applicator
 
 			for (int i = 0; i < list.Count && i < setEffectComboBoxes.Length; i++)
 			{
+				if (setEffectComboBoxes[i] != null && !setEffectComboBoxes[i].Enabled)
+				{
+					clearComboBox(setEffectComboBoxes[i]);
+					continue;
+				}
+
 				applySingleSetEffect(list[i], setEffectComboBoxes[i]);
 			}
 		}
@@ -100,8 +106,20 @@ namespace Gui.Form.Applicator
 
 			for (int i = 0; i < list.Count && i < uniqueEffectComboBoxes.Length; i++)
 			{
+				if (uniqueEffectComboBoxes[i] != null && !uniqueEffectComboBoxes[i].Enabled)
+				{
+					clearComboBox(uniqueEffectComboBoxes[i]);
+					continue;
+				}
+
 				applySingleSetEffect(list[i], uniqueEffectComboBoxes[i]);
 			}
+		}
+
+		private static void clearComboBox(ComboBox comboBox)
+		{
+			comboBox.SelectedIndex = -1;
+			comboBox.Text = "";
 		}
 
 		private static void applySingleSetEffect(SetEffectInputModel data, ComboBox comboBox)

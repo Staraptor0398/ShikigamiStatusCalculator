@@ -1,6 +1,9 @@
+using Gui.Definition;
 using Gui.Form.Control;
 using Gui.Model;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace Gui.Validation
@@ -14,9 +17,10 @@ namespace Gui.Validation
 				throw new InvalidOperationException("SaveData input model is incomplete.");
 			}
 
-			if (inputModel.SetEffectMode != SetEffectMode.TwoSet)
+			if (inputModel.SetEffectMode != SetEffectMode.TwoSet &&
+				inputModel.SetEffectMode != SetEffectMode.SixSet)
 			{
-				throw new InvalidOperationException("The current UI does not support this SetEffectMode.");
+				throw new InvalidOperationException($"Unsupported SetEffectMode: {inputModel.SetEffectMode}");
 			}
 
 			if (slots == null || setEffectComboBoxes == null || uniqueEffectComboBoxes == null)
@@ -34,8 +38,8 @@ namespace Gui.Validation
 				validateMitama(inputModel.Mitamas[i], slots[i], i);
 			}
 
-			validateEffects(inputModel.SetEffects, setEffectComboBoxes, "SetEffect");
-			validateEffects(inputModel.UniqueEffects, uniqueEffectComboBoxes, "UniqueEffect");
+			validateSetEffects(inputModel.SetEffects, inputModel.SetEffectMode);
+			validateUniqueEffects(inputModel.UniqueEffects, inputModel.SetEffectMode);
 		}
 
 		private static void validateMitama(MitamaInputModel mitama, MitamaSlotInputControl slot, int index)
@@ -65,17 +69,83 @@ namespace Gui.Validation
 			}
 		}
 
-		private static void validateEffects(System.Collections.Generic.List<SetEffectInputModel> effects, ComboBox[] comboBoxes, string effectName)
+		private static void validateSetEffects(
+			List<SetEffectInputModel> effects,
+			SetEffectMode mode)
+		{
+			IReadOnlyList<string> candidates = MitamaEffectValueDefinition.GetSetEffectCandidates(mode);
+
+			for (int i = 0; i < effects.Count; i++)
+			{
+				StatValueInputModel stat = getEffectStat(effects[i], "SetEffect", i);
+
+				if (mode == SetEffectMode.SixSet && i > 0)
+				{
+					if (isSelectedEffect(stat.Type))
+					{
+						throw new InvalidOperationException($"Unsupported stat type: SetEffect[{i}], Type={stat.Type}");
+					}
+
+					continue;
+				}
+
+				validateCandidate(stat, candidates, $"SetEffect[{i}]");
+			}
+		}
+
+		private static void validateUniqueEffects(
+			List<SetEffectInputModel> effects,
+			SetEffectMode mode)
 		{
 			for (int i = 0; i < effects.Count; i++)
 			{
-				if (effects[i] == null || effects[i].Stat == null)
+				StatValueInputModel stat = getEffectStat(effects[i], "UniqueEffect", i);
+
+				if (mode == SetEffectMode.SixSet)
 				{
-					throw new InvalidOperationException($"Invalid {effectName} at index {i}.");
+					if (isSelectedEffect(stat.Type))
+					{
+						throw new InvalidOperationException($"Unsupported stat type: UniqueEffect[{i}], Type={stat.Type}");
+					}
+
+					continue;
 				}
 
-				validateStatValue(effects[i].Stat, comboBoxes[i], $"{effectName}[{i}]");
+				validateCandidate(stat, MitamaEffectValueDefinition.UniqueEffectCandidates, $"UniqueEffect[{i}]");
 			}
+		}
+
+		private static StatValueInputModel getEffectStat(SetEffectInputModel effect, string effectName, int index)
+		{
+			if (effect == null || effect.Stat == null)
+			{
+				throw new InvalidOperationException($"Invalid {effectName} at index {index}.");
+			}
+
+			if (effect.Stat.Type == null || effect.Stat.ValueText == null)
+			{
+				throw new InvalidOperationException($"Invalid stat value: {effectName}[{index}]");
+			}
+
+			return effect.Stat;
+		}
+
+		private static void validateCandidate(StatValueInputModel stat, IReadOnlyList<string> candidates, string path)
+		{
+			if (stat.Type.Length == 0)
+			{
+				return;
+			}
+
+			if (!candidates.Contains(stat.Type))
+			{
+				throw new InvalidOperationException($"Unsupported stat type: {path}, Type={stat.Type}");
+			}
+		}
+
+		private static bool isSelectedEffect(string type)
+		{
+			return type.Length > 0 && type != DisplayText.NONE;
 		}
 
 		private static void validateStatValue(StatValueInputModel stat, ComboBox comboBox, string path)

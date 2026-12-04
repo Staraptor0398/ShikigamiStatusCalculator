@@ -15,7 +15,7 @@ namespace Gui.Form
 		{
 			btnExportCalculationTestSource = new Button()
 			{
-				Location = new System.Drawing.Point(31, 320),
+				Location = new System.Drawing.Point(31, 330),
 				Name = "btnExportCalculationTestSource",
 				Size = new System.Drawing.Size(92, 23),
 				TabIndex = 97,

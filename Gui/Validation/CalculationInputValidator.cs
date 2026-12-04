@@ -1,5 +1,6 @@
 using Gui.Definition;
 using Gui.Model;
+using System;
 using System.Collections.Generic;
 
 namespace Gui.Validation
@@ -24,7 +25,11 @@ namespace Gui.Validation
 				return outcome;
 			}
 
-			outcome = validateEffectSlotCount(inputModel.Mitamas, inputModel.SetEffects, inputModel.UniqueEffects);
+			outcome = validateEffectSlotCount(
+				inputModel.Mitamas,
+				inputModel.SetEffects,
+				inputModel.UniqueEffects,
+				inputModel.SetEffectMode);
 
 			if (outcome != CalculationInputValidationOutcome.SUCCESS)
 			{
@@ -89,13 +94,31 @@ namespace Gui.Validation
 			return (!string.IsNullOrWhiteSpace(subStat.Type) && subStat.Type != DisplayText.NONE) || !string.IsNullOrWhiteSpace(subStat.ValueText);
 		}
 
-		private static CalculationInputValidationOutcome validateEffectSlotCount(List<MitamaInputModel> mitamas, List<SetEffectInputModel> setEffects, List<SetEffectInputModel> uniqueEffects)
+		private static CalculationInputValidationOutcome validateEffectSlotCount(
+			List<MitamaInputModel> mitamas,
+			List<SetEffectInputModel> setEffects,
+			List<SetEffectInputModel> uniqueEffects,
+			SetEffectMode mode)
 		{
 			int equippedMitamaCount = getEquippedMitamaCount(mitamas);
 			int setEffectCount = getSelectedSetEffectCount(setEffects);
 			int uniqueEffectCount = getSelectedUniqueEffectCount(uniqueEffects);
 
-			int usedSlotCount = setEffectCount * 2 + uniqueEffectCount;
+			int requiredSlotsPerSetEffect;
+
+			switch (mode)
+			{
+				case SetEffectMode.TwoSet:
+					requiredSlotsPerSetEffect = 2;
+					break;
+				case SetEffectMode.SixSet:
+					requiredSlotsPerSetEffect = 6;
+					break;
+				default:
+					throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unsupported SetEffectMode.");
+			}
+
+			int usedSlotCount = setEffectCount * requiredSlotsPerSetEffect + uniqueEffectCount;
 
 			if (usedSlotCount > equippedMitamaCount)
 			{

@@ -17,6 +17,9 @@ namespace Gui.Operator
 		private readonly MitamaInputControlSet mControls;
 		private readonly ComboBoxOperator mComboBoxOperator;
 		private readonly PerformanceTracker mPerformanceTracker;
+		private SetEffectMode mSetEffectMode = SetEffectMode.TwoSet;
+		private bool mIsApplyingSetEffectMode;
+		private EventHandler mInputChangedHandler;
 
 		public MitamaInputOperator(MitamaInputControlSet controls, ComboBoxOperator comboBoxOperator, PerformanceTracker performanceTracker)
 		{
@@ -99,12 +102,7 @@ namespace Gui.Operator
 
 		public void InitializeSetEffectComboBoxes()
 		{
-			string[] candidates = MitamaEffectValueDefinition.SetEffectCandidates.ToArray();
-
-			foreach (ComboBox comboBox in mControls.SetEffects)
-			{
-				mComboBoxOperator.SetItems(comboBox, "SetEffect", candidates);
-			}
+			applySetEffectMode(SetEffectMode.TwoSet, true);
 		}
 
 		public void InitializeUniqueEffectComboBoxes()
@@ -124,24 +122,29 @@ namespace Gui.Operator
 				throw new ArgumentNullException(nameof(handler));
 			}
 
+			mInputChangedHandler = handler;
+
 			foreach (MitamaSlotInputControl slot in mControls.Slots)
 			{
 				foreach (SubStatInputControl subStat in slot.SubStats)
 				{
-					subStat.TypeComboBox.SelectedIndexChanged += handler;
-					subStat.ValueTextBox.TextChanged += handler;
+					subStat.TypeComboBox.SelectedIndexChanged += inputChanged;
+					subStat.ValueTextBox.TextChanged += inputChanged;
 				}
 			}
 
 			foreach (ComboBox comboBox in mControls.SetEffects)
 			{
-				comboBox.SelectedIndexChanged += handler;
+				comboBox.SelectedIndexChanged += inputChanged;
 			}
 
 			foreach (ComboBox comboBox in mControls.UniqueEffects)
 			{
-				comboBox.SelectedIndexChanged += handler;
+				comboBox.SelectedIndexChanged += inputChanged;
 			}
+
+			mControls.TwoSetEffectRadioButton.CheckedChanged += inputChanged;
+			mControls.SixSetEffectRadioButton.CheckedChanged += inputChanged;
 		}
 
 		public string GetInputChangeSource(object sender)
@@ -167,6 +170,11 @@ namespace Gui.Operator
 				{
 					return "Input.UniqueEffect";
 				}
+
+				if (control == mControls.TwoSetEffectRadioButton || control == mControls.SixSetEffectRadioButton)
+				{
+					return "Input.SetEffectMode";
+				}
 			}
 
 			return "Input.Other";
@@ -184,6 +192,8 @@ namespace Gui.Operator
 
 		public void Clear()
 		{
+			SetSetEffectMode(SetEffectMode.TwoSet);
+
 			foreach (MitamaSlotInputControl slot in mControls.Slots)
 			{
 				mComboBoxOperator.Reset(slot.MainStatComboBox);
@@ -223,7 +233,11 @@ namespace Gui.Operator
 
 		public MitamaSetInputModel CreateInputModel()
 		{
-			return MitamaSetInputModelFactory.Create(mControls.Slots, mControls.SetEffects, mControls.UniqueEffects);
+			return MitamaSetInputModelFactory.Create(
+				mControls.Slots,
+				mControls.SetEffects,
+				mControls.UniqueEffects,
+				GetSetEffectMode());
 		}
 
 		public void ValidateInputModel(MitamaSetInputModel inputModel)
@@ -233,7 +247,43 @@ namespace Gui.Operator
 
 		public void ApplyInputModel(MitamaSetInputModel inputModel)
 		{
+			if (inputModel == null)
+			{
+				throw new ArgumentNullException(nameof(inputModel));
+			}
+
+			SetSetEffectMode(inputModel.SetEffectMode);
 			MitamaSetInputModelApplicator.Apply(inputModel, mControls.Slots, mControls.SetEffects, mControls.UniqueEffects, mPerformanceTracker);
+		}
+
+		public SetEffectMode GetSetEffectMode()
+		{
+			SetEffectMode selectedMode = GetSelectedSetEffectMode();
+
+			if (selectedMode != mSetEffectMode)
+			{
+				throw new InvalidOperationException("The selected SetEffectMode has not been applied.");
+			}
+
+			return selectedMode;
+		}
+
+		public SetEffectMode GetSelectedSetEffectMode()
+		{
+			bool twoSetSelected = mControls.TwoSetEffectRadioButton.Checked;
+			bool sixSetSelected = mControls.SixSetEffectRadioButton.Checked;
+
+			if (twoSetSelected == sixSetSelected)
+			{
+				throw new InvalidOperationException("Exactly one SetEffectMode must be selected.");
+			}
+
+			return twoSetSelected ? SetEffectMode.TwoSet : SetEffectMode.SixSet;
+		}
+
+		public bool SetSetEffectMode(SetEffectMode mode)
+		{
+			return applySetEffectMode(mode, false);
 		}
 
 		private MitamaSlotInputControl getSlot(int slot)
@@ -244,6 +294,98 @@ namespace Gui.Operator
 			}
 
 			return mControls.Slots[slot - 1];
+		}
+
+		private bool applySetEffectMode(SetEffectMode mode, bool initialize)
+		{
+			if (mode != SetEffectMode.TwoSet && mode != SetEffectMode.SixSet)
+			{
+				throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unsupported SetEffectMode.");
+			}
+
+			if (!initialize && mSetEffectMode == mode)
+			{
+				mIsApplyingSetEffectMode = true;
+
+				try
+				{
+					ensureRadioButtonSelection(mode);
+				}
+				finally
+				{
+					mIsApplyingSetEffectMode = false;
+				}
+
+				return false;
+			}
+
+			mIsApplyingSetEffectMode = true;
+
+			try
+			{
+				ensureRadioButtonSelection(mode);
+
+				foreach (ComboBox comboBox in mControls.SetEffects)
+				{
+					mComboBoxOperator.Reset(comboBox);
+				}
+
+				foreach (ComboBox comboBox in mControls.UniqueEffects)
+				{
+					mComboBoxOperator.Reset(comboBox);
+				}
+
+				string[] candidates = MitamaEffectValueDefinition.GetSetEffectCandidates(mode).ToArray();
+
+				foreach (ComboBox comboBox in mControls.SetEffects)
+				{
+					mComboBoxOperator.SetItems(comboBox, "SetEffect", candidates);
+				}
+
+				for (int i = 0; i < mControls.SetEffects.Length; i++)
+				{
+					if (mControls.SetEffects[i] != null)
+					{
+						mControls.SetEffects[i].Enabled = mode == SetEffectMode.TwoSet || i == 0;
+					}
+				}
+
+				foreach (ComboBox comboBox in mControls.UniqueEffects)
+				{
+					if (comboBox != null)
+					{
+						comboBox.Enabled = mode == SetEffectMode.TwoSet;
+					}
+				}
+
+				mSetEffectMode = mode;
+			}
+			finally
+			{
+				mIsApplyingSetEffectMode = false;
+			}
+
+			return true;
+		}
+
+		private void ensureRadioButtonSelection(SetEffectMode mode)
+		{
+			if (mode == SetEffectMode.TwoSet)
+			{
+				mControls.TwoSetEffectRadioButton.Checked = true;
+			}
+			else
+			{
+				mControls.SixSetEffectRadioButton.Checked = true;
+			}
+		}
+
+		private void inputChanged(object sender, EventArgs e)
+		{
+			if (!mIsApplyingSetEffectMode)
+			{
+				mInputChangedHandler?.Invoke(sender, e);
+			}
 		}
 	}
 }

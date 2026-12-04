@@ -103,6 +103,8 @@ namespace Gui.Form
 			this.cmbSetBonus1 = new System.Windows.Forms.ComboBox();
 			this.cmbSetBonus2 = new System.Windows.Forms.ComboBox();
 			this.cmbSetBonus3 = new System.Windows.Forms.ComboBox();
+			this.rdbTwoSetEffect = new System.Windows.Forms.RadioButton();
+			this.rdbSixSetEffect = new System.Windows.Forms.RadioButton();
 			this.cmbUnique1 = new System.Windows.Forms.ComboBox();
 			this.cmbUnique2 = new System.Windows.Forms.ComboBox();
 			this.cmbUnique3 = new System.Windows.Forms.ComboBox();
@@ -116,7 +118,6 @@ namespace Gui.Form
 			this.btnCalc = new System.Windows.Forms.Button();
 			this.btnSave = new System.Windows.Forms.Button();
 			this.btnLoad = new System.Windows.Forms.Button();
-			this.label9 = new System.Windows.Forms.Label();
 			this.label10 = new System.Windows.Forms.Label();
 			this.btnReLoad = new System.Windows.Forms.Button();
 			this.btnAddShikigami = new System.Windows.Forms.Button();
@@ -746,173 +747,186 @@ namespace Gui.Form
 			// cmbSetBonus1
 			// 
 			this.cmbSetBonus1.FormattingEnabled = true;
-			this.cmbSetBonus1.Location = new System.Drawing.Point(31, 232);
+			this.cmbSetBonus1.Location = new System.Drawing.Point(31, 242);
 			this.cmbSetBonus1.Margin = new System.Windows.Forms.Padding(2);
 			this.cmbSetBonus1.Name = "cmbSetBonus1";
 			this.cmbSetBonus1.Size = new System.Drawing.Size(92, 20);
-			this.cmbSetBonus1.TabIndex = 69;
+			this.cmbSetBonus1.TabIndex = 71;
 			// 
 			// cmbSetBonus2
 			// 
 			this.cmbSetBonus2.FormattingEnabled = true;
-			this.cmbSetBonus2.Location = new System.Drawing.Point(131, 232);
+			this.cmbSetBonus2.Location = new System.Drawing.Point(131, 242);
 			this.cmbSetBonus2.Margin = new System.Windows.Forms.Padding(2);
 			this.cmbSetBonus2.Name = "cmbSetBonus2";
 			this.cmbSetBonus2.Size = new System.Drawing.Size(92, 20);
-			this.cmbSetBonus2.TabIndex = 70;
+			this.cmbSetBonus2.TabIndex = 72;
 			// 
 			// cmbSetBonus3
 			// 
 			this.cmbSetBonus3.FormattingEnabled = true;
-			this.cmbSetBonus3.Location = new System.Drawing.Point(226, 232);
+			this.cmbSetBonus3.Location = new System.Drawing.Point(226, 242);
 			this.cmbSetBonus3.Margin = new System.Windows.Forms.Padding(2);
 			this.cmbSetBonus3.Name = "cmbSetBonus3";
 			this.cmbSetBonus3.Size = new System.Drawing.Size(92, 20);
-			this.cmbSetBonus3.TabIndex = 71;
+			this.cmbSetBonus3.TabIndex = 73;
 			// 
 			// cmbUnique1
 			// 
 			this.cmbUnique1.FormattingEnabled = true;
-			this.cmbUnique1.Location = new System.Drawing.Point(321, 232);
+			this.cmbUnique1.Location = new System.Drawing.Point(321, 242);
 			this.cmbUnique1.Margin = new System.Windows.Forms.Padding(2);
 			this.cmbUnique1.Name = "cmbUnique1";
 			this.cmbUnique1.Size = new System.Drawing.Size(92, 20);
-			this.cmbUnique1.TabIndex = 72;
+			this.cmbUnique1.TabIndex = 74;
 			// 
 			// cmbUnique2
 			// 
 			this.cmbUnique2.FormattingEnabled = true;
-			this.cmbUnique2.Location = new System.Drawing.Point(417, 232);
+			this.cmbUnique2.Location = new System.Drawing.Point(417, 242);
 			this.cmbUnique2.Margin = new System.Windows.Forms.Padding(2);
 			this.cmbUnique2.Name = "cmbUnique2";
 			this.cmbUnique2.Size = new System.Drawing.Size(92, 20);
-			this.cmbUnique2.TabIndex = 73;
+			this.cmbUnique2.TabIndex = 75;
 			// 
 			// cmbUnique3
 			// 
 			this.cmbUnique3.FormattingEnabled = true;
-			this.cmbUnique3.Location = new System.Drawing.Point(512, 232);
+			this.cmbUnique3.Location = new System.Drawing.Point(512, 242);
 			this.cmbUnique3.Margin = new System.Windows.Forms.Padding(2);
 			this.cmbUnique3.Name = "cmbUnique3";
 			this.cmbUnique3.Size = new System.Drawing.Size(92, 20);
-			this.cmbUnique3.TabIndex = 74;
+			this.cmbUnique3.TabIndex = 76;
 			// 
 			// cmbUnique4
 			// 
 			this.cmbUnique4.FormattingEnabled = true;
-			this.cmbUnique4.Location = new System.Drawing.Point(607, 232);
+			this.cmbUnique4.Location = new System.Drawing.Point(607, 242);
 			this.cmbUnique4.Margin = new System.Windows.Forms.Padding(2);
 			this.cmbUnique4.Name = "cmbUnique4";
 			this.cmbUnique4.Size = new System.Drawing.Size(92, 20);
-			this.cmbUnique4.TabIndex = 75;
+			this.cmbUnique4.TabIndex = 77;
 			// 
 			// cmbUnique5
 			// 
 			this.cmbUnique5.FormattingEnabled = true;
-			this.cmbUnique5.Location = new System.Drawing.Point(703, 232);
+			this.cmbUnique5.Location = new System.Drawing.Point(703, 242);
 			this.cmbUnique5.Margin = new System.Windows.Forms.Padding(2);
 			this.cmbUnique5.Name = "cmbUnique5";
 			this.cmbUnique5.Size = new System.Drawing.Size(92, 20);
-			this.cmbUnique5.TabIndex = 76;
+			this.cmbUnique5.TabIndex = 78;
 			// 
 			// cmbUnique6
 			// 
 			this.cmbUnique6.FormattingEnabled = true;
-			this.cmbUnique6.Location = new System.Drawing.Point(798, 232);
+			this.cmbUnique6.Location = new System.Drawing.Point(798, 242);
 			this.cmbUnique6.Margin = new System.Windows.Forms.Padding(2);
 			this.cmbUnique6.Name = "cmbUnique6";
 			this.cmbUnique6.Size = new System.Drawing.Size(92, 20);
-			this.cmbUnique6.TabIndex = 77;
+			this.cmbUnique6.TabIndex = 79;
 			// 
 			// txtMitamaOnly
 			// 
-			this.txtMitamaOnly.Location = new System.Drawing.Point(132, 267);
+			this.txtMitamaOnly.Location = new System.Drawing.Point(132, 277);
 			this.txtMitamaOnly.Margin = new System.Windows.Forms.Padding(2);
 			this.txtMitamaOnly.Name = "txtMitamaOnly";
 			this.txtMitamaOnly.ReadOnly = true;
 			this.txtMitamaOnly.Size = new System.Drawing.Size(923, 19);
-			this.txtMitamaOnly.TabIndex = 78;
+			this.txtMitamaOnly.TabIndex = 80;
 			// 
 			// txtFinalStats
 			// 
-			this.txtFinalStats.Location = new System.Drawing.Point(132, 290);
+			this.txtFinalStats.Location = new System.Drawing.Point(132, 300);
 			this.txtFinalStats.Margin = new System.Windows.Forms.Padding(2);
 			this.txtFinalStats.Name = "txtFinalStats";
 			this.txtFinalStats.ReadOnly = true;
 			this.txtFinalStats.Size = new System.Drawing.Size(923, 19);
-			this.txtFinalStats.TabIndex = 79;
+			this.txtFinalStats.TabIndex = 81;
 			// 
 			// label7
 			// 
 			this.label7.AutoSize = true;
-			this.label7.Location = new System.Drawing.Point(26, 270);
+			this.label7.Location = new System.Drawing.Point(26, 280);
 			this.label7.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
 			this.label7.Name = "label7";
 			this.label7.Size = new System.Drawing.Size(105, 12);
-			this.label7.TabIndex = 80;
+			this.label7.TabIndex = 82;
 			this.label7.Text = "御魂のみのステータス";
 			// 
 			// label8
 			// 
 			this.label8.AutoSize = true;
-			this.label8.Location = new System.Drawing.Point(26, 292);
+			this.label8.Location = new System.Drawing.Point(26, 302);
 			this.label8.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
 			this.label8.Name = "label8";
 			this.label8.Size = new System.Drawing.Size(74, 12);
-			this.label8.TabIndex = 81;
+			this.label8.TabIndex = 83;
 			this.label8.Text = "最終ステータス";
 			// 
 			// btnCalc
 			// 
-			this.btnCalc.Location = new System.Drawing.Point(132, 318);
+			this.btnCalc.Location = new System.Drawing.Point(132, 328);
 			this.btnCalc.Margin = new System.Windows.Forms.Padding(2);
 			this.btnCalc.Name = "btnCalc";
 			this.btnCalc.Size = new System.Drawing.Size(91, 25);
-			this.btnCalc.TabIndex = 82;
+			this.btnCalc.TabIndex = 84;
 			this.btnCalc.Text = "計算";
 			this.btnCalc.UseVisualStyleBackColor = true;
 			this.btnCalc.Click += new System.EventHandler(this.btnCalc_Click);
 			// 
 			// btnSave
 			// 
-			this.btnSave.Location = new System.Drawing.Point(321, 318);
+			this.btnSave.Location = new System.Drawing.Point(321, 328);
 			this.btnSave.Margin = new System.Windows.Forms.Padding(2);
 			this.btnSave.Name = "btnSave";
 			this.btnSave.Size = new System.Drawing.Size(91, 25);
-			this.btnSave.TabIndex = 83;
+			this.btnSave.TabIndex = 85;
 			this.btnSave.Text = "保存";
 			this.btnSave.UseVisualStyleBackColor = true;
 			this.btnSave.Click += new System.EventHandler(this.btnSave_Click);
 			// 
 			// btnLoad
 			// 
-			this.btnLoad.Location = new System.Drawing.Point(416, 318);
+			this.btnLoad.Location = new System.Drawing.Point(416, 328);
 			this.btnLoad.Margin = new System.Windows.Forms.Padding(2);
 			this.btnLoad.Name = "btnLoad";
 			this.btnLoad.Size = new System.Drawing.Size(91, 25);
-			this.btnLoad.TabIndex = 84;
+			this.btnLoad.TabIndex = 86;
 			this.btnLoad.Text = "読み込み";
 			this.btnLoad.UseVisualStyleBackColor = true;
 			this.btnLoad.Click += new System.EventHandler(this.btnLoad_Click);
 			// 
-			// label9
-			// 
-			this.label9.AutoSize = true;
-			this.label9.Location = new System.Drawing.Point(34, 218);
-			this.label9.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
-			this.label9.Name = "label9";
-			this.label9.Size = new System.Drawing.Size(60, 12);
-			this.label9.TabIndex = 85;
-			this.label9.Text = "2セット効果";
-			// 
+			// rdbTwoSetEffect
+			//
+			this.rdbTwoSetEffect.AutoSize = true;
+			this.rdbTwoSetEffect.Checked = true;
+			this.rdbTwoSetEffect.Location = new System.Drawing.Point(31, 224);
+			this.rdbTwoSetEffect.Name = "rdbTwoSetEffect";
+			this.rdbTwoSetEffect.Size = new System.Drawing.Size(77, 16);
+			this.rdbTwoSetEffect.TabIndex = 69;
+			this.rdbTwoSetEffect.TabStop = true;
+			this.rdbTwoSetEffect.Text = "2セット効果";
+			this.rdbTwoSetEffect.UseVisualStyleBackColor = true;
+			//
+			// rdbSixSetEffect
+			//
+			this.rdbSixSetEffect.AutoSize = true;
+			this.rdbSixSetEffect.Location = new System.Drawing.Point(110, 224);
+			this.rdbSixSetEffect.Name = "rdbSixSetEffect";
+			this.rdbSixSetEffect.Size = new System.Drawing.Size(77, 16);
+			this.rdbSixSetEffect.TabIndex = 70;
+			this.rdbSixSetEffect.TabStop = true;
+			this.rdbSixSetEffect.Text = "6セット効果";
+			this.rdbSixSetEffect.UseVisualStyleBackColor = true;
+			//
 			// label10
 			// 
 			this.label10.AutoSize = true;
-			this.label10.Location = new System.Drawing.Point(324, 218);
+			this.label10.Location = new System.Drawing.Point(324, 228);
 			this.label10.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
 			this.label10.Name = "label10";
 			this.label10.Size = new System.Drawing.Size(53, 12);
-			this.label10.TabIndex = 86;
+			this.label10.TabIndex = 88;
 			this.label10.Text = "固有効果";
 			// 
 			// btnReLoad
@@ -921,7 +935,7 @@ namespace Gui.Form
 			this.btnReLoad.Margin = new System.Windows.Forms.Padding(2);
 			this.btnReLoad.Name = "btnReLoad";
 			this.btnReLoad.Size = new System.Drawing.Size(92, 25);
-			this.btnReLoad.TabIndex = 87;
+			this.btnReLoad.TabIndex = 89;
 			this.btnReLoad.Text = "更新";
 			this.btnReLoad.UseVisualStyleBackColor = true;
 			this.btnReLoad.Click += new System.EventHandler(this.btnReLoad_Click);
@@ -931,29 +945,29 @@ namespace Gui.Form
 			this.btnAddShikigami.Location = new System.Drawing.Point(132, 53);
 			this.btnAddShikigami.Name = "btnAddShikigami";
 			this.btnAddShikigami.Size = new System.Drawing.Size(91, 25);
-			this.btnAddShikigami.TabIndex = 88;
+			this.btnAddShikigami.TabIndex = 90;
 			this.btnAddShikigami.Text = "式神登録";
 			this.btnAddShikigami.UseVisualStyleBackColor = true;
 			this.btnAddShikigami.Click += new System.EventHandler(this.btnAddShikigami_Click);
 			// 
 			// btnClear
 			// 
-			this.btnClear.Location = new System.Drawing.Point(606, 318);
+			this.btnClear.Location = new System.Drawing.Point(606, 328);
 			this.btnClear.Margin = new System.Windows.Forms.Padding(2);
 			this.btnClear.Name = "btnClear";
 			this.btnClear.Size = new System.Drawing.Size(91, 25);
-			this.btnClear.TabIndex = 89;
+			this.btnClear.TabIndex = 91;
 			this.btnClear.Text = "クリア";
 			this.btnClear.UseVisualStyleBackColor = true;
 			this.btnClear.Click += new System.EventHandler(this.btnClear_Click);
 			// 
 			// btnResultView
 			// 
-			this.btnResultView.Location = new System.Drawing.Point(226, 318);
+			this.btnResultView.Location = new System.Drawing.Point(226, 328);
 			this.btnResultView.Margin = new System.Windows.Forms.Padding(2);
 			this.btnResultView.Name = "btnResultView";
 			this.btnResultView.Size = new System.Drawing.Size(91, 25);
-			this.btnResultView.TabIndex = 90;
+			this.btnResultView.TabIndex = 92;
 			this.btnResultView.Text = "結果表示";
 			this.btnResultView.UseVisualStyleBackColor = true;
 			this.btnResultView.Click += new System.EventHandler(this.btnResultView_Click);
@@ -963,18 +977,18 @@ namespace Gui.Form
 			this.btnEditShikigami.Location = new System.Drawing.Point(227, 53);
 			this.btnEditShikigami.Name = "btnEditShikigami";
 			this.btnEditShikigami.Size = new System.Drawing.Size(91, 25);
-			this.btnEditShikigami.TabIndex = 91;
+			this.btnEditShikigami.TabIndex = 93;
 			this.btnEditShikigami.Text = "式神編集";
 			this.btnEditShikigami.UseVisualStyleBackColor = true;
 			this.btnEditShikigami.Click += new System.EventHandler(this.btnEditShikigami_Click);
 			// 
 			// btnCompareResult
 			// 
-			this.btnCompareResult.Location = new System.Drawing.Point(511, 318);
+			this.btnCompareResult.Location = new System.Drawing.Point(511, 328);
 			this.btnCompareResult.Margin = new System.Windows.Forms.Padding(2);
 			this.btnCompareResult.Name = "btnCompareResult";
 			this.btnCompareResult.Size = new System.Drawing.Size(91, 25);
-			this.btnCompareResult.TabIndex = 92;
+			this.btnCompareResult.TabIndex = 94;
 			this.btnCompareResult.Text = "結果比較";
 			this.btnCompareResult.UseVisualStyleBackColor = true;
 			this.btnCompareResult.Click += new System.EventHandler(this.btnCompareResult_Click);
@@ -984,7 +998,7 @@ namespace Gui.Form
 			this.btnClearShikigami.Location = new System.Drawing.Point(416, 53);
 			this.btnClearShikigami.Name = "btnClearShikigami";
 			this.btnClearShikigami.Size = new System.Drawing.Size(91, 25);
-			this.btnClearShikigami.TabIndex = 93;
+			this.btnClearShikigami.TabIndex = 95;
 			this.btnClearShikigami.Text = "式神解除";
 			this.btnClearShikigami.UseVisualStyleBackColor = true;
 			this.btnClearShikigami.Click += new System.EventHandler(this.btnClearShikigami_Click);
@@ -997,7 +1011,7 @@ namespace Gui.Form
 			this.cmbRarityFilter.Margin = new System.Windows.Forms.Padding(2);
 			this.cmbRarityFilter.Name = "cmbRarityFilter";
 			this.cmbRarityFilter.Size = new System.Drawing.Size(92, 20);
-			this.cmbRarityFilter.TabIndex = 94;
+			this.cmbRarityFilter.TabIndex = 96;
 			this.cmbRarityFilter.SelectedIndexChanged += new System.EventHandler(this.cmbRarityFilter_SelectedIndexChanged);
 			// 
 			// label11
@@ -1006,7 +1020,7 @@ namespace Gui.Form
 			this.label11.Location = new System.Drawing.Point(5, 9);
 			this.label11.Name = "label11";
 			this.label11.Size = new System.Drawing.Size(23, 12);
-			this.label11.TabIndex = 95;
+			this.label11.TabIndex = 97;
 			this.label11.Text = "レア";
 			// 
 			// btnRecoveryShikigami
@@ -1014,7 +1028,7 @@ namespace Gui.Form
 			this.btnRecoveryShikigami.Location = new System.Drawing.Point(321, 53);
 			this.btnRecoveryShikigami.Name = "btnRecoveryShikigami";
 			this.btnRecoveryShikigami.Size = new System.Drawing.Size(91, 25);
-			this.btnRecoveryShikigami.TabIndex = 96;
+			this.btnRecoveryShikigami.TabIndex = 98;
 			this.btnRecoveryShikigami.Text = "式神復旧";
 			this.btnRecoveryShikigami.UseVisualStyleBackColor = true;
 			this.btnRecoveryShikigami.Click += new System.EventHandler(this.btnRecoveryShikigami_Click);
@@ -1023,7 +1037,7 @@ namespace Gui.Form
 			// 
 			this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 12F);
 			this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-			this.ClientSize = new System.Drawing.Size(1066, 352);
+			this.ClientSize = new System.Drawing.Size(1066, 362);
 			this.Controls.Add(this.btnRecoveryShikigami);
 			this.Controls.Add(this.label11);
 			this.Controls.Add(this.cmbRarityFilter);
@@ -1035,7 +1049,8 @@ namespace Gui.Form
 			this.Controls.Add(this.btnAddShikigami);
 			this.Controls.Add(this.btnReLoad);
 			this.Controls.Add(this.label10);
-			this.Controls.Add(this.label9);
+			this.Controls.Add(this.rdbSixSetEffect);
+			this.Controls.Add(this.rdbTwoSetEffect);
 			this.Controls.Add(this.btnLoad);
 			this.Controls.Add(this.btnSave);
 			this.Controls.Add(this.btnCalc);
@@ -1218,7 +1233,8 @@ namespace Gui.Form
 		private System.Windows.Forms.Button btnCalc;
 		private System.Windows.Forms.Button btnSave;
 		private System.Windows.Forms.Button btnLoad;
-		private Label label9;
+		private RadioButton rdbTwoSetEffect;
+		private RadioButton rdbSixSetEffect;
 		private Label label10;
 		private Button btnReLoad;
 		private Button btnAddShikigami;

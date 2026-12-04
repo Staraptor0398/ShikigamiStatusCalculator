@@ -379,7 +379,12 @@ namespace Gui.Form
 				mUniqueEffectComboBoxes = createUniqueEffectComboBoxes();
 			}
 
-			var mitamaInputControls = new MitamaInputControlSet(mMitamaSlotInputControls, mSetEffectComboBoxes, mUniqueEffectComboBoxes);
+			var mitamaInputControls = new MitamaInputControlSet(
+				mMitamaSlotInputControls,
+				mSetEffectComboBoxes,
+				mUniqueEffectComboBoxes,
+				rdbTwoSetEffect,
+				rdbSixSetEffect);
 
 			mComboBoxOperator = new ComboBoxOperator(mPerformanceTracker);
 

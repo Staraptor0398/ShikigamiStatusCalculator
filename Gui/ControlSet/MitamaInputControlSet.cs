@@ -9,8 +9,15 @@ namespace Gui.ControlSet
 		public MitamaSlotInputControl[] Slots { get; }
 		public ComboBox[] SetEffects { get; }
 		public ComboBox[] UniqueEffects { get; }
+		public RadioButton TwoSetEffectRadioButton { get; }
+		public RadioButton SixSetEffectRadioButton { get; }
 
-		public MitamaInputControlSet(MitamaSlotInputControl[] slots, ComboBox[] setEffects, ComboBox[] uniqueEffects)
+		public MitamaInputControlSet(
+			MitamaSlotInputControl[] slots,
+			ComboBox[] setEffects,
+			ComboBox[] uniqueEffects,
+			RadioButton twoSetEffectRadioButton,
+			RadioButton sixSetEffectRadioButton)
 		{
 			if (slots == null)
 			{
@@ -24,10 +31,20 @@ namespace Gui.ControlSet
 			{
 				throw new ArgumentNullException(nameof(uniqueEffects));
 			}
+			if (twoSetEffectRadioButton == null)
+			{
+				throw new ArgumentNullException(nameof(twoSetEffectRadioButton));
+			}
+			if (sixSetEffectRadioButton == null)
+			{
+				throw new ArgumentNullException(nameof(sixSetEffectRadioButton));
+			}
 
 			Slots = slots;
 			SetEffects = setEffects;
 			UniqueEffects = uniqueEffects;
+			TwoSetEffectRadioButton = twoSetEffectRadioButton;
+			SixSetEffectRadioButton = sixSetEffectRadioButton;
 		}
 	}
 }

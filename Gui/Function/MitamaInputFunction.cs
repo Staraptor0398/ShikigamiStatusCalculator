@@ -1,4 +1,5 @@
 using Gui.Logging;
+using Gui.Model;
 using Gui.Operator;
 using Gui.Resolver;
 using System;
@@ -105,8 +106,26 @@ namespace Gui.Function
 			mOperator.Clear();
 		}
 
+		public void SetSetEffectMode(SetEffectMode mode)
+		{
+			if (mOperator.SetSetEffectMode(mode))
+			{
+				mMarkCalculationResultDirty("Input.SetEffectMode");
+			}
+		}
+
 		private void inputChanged(object sender, EventArgs e)
 		{
+			if (sender is System.Windows.Forms.RadioButton radioButton)
+			{
+				if (radioButton.Checked)
+				{
+					SetSetEffectMode(mOperator.GetSelectedSetEffectMode());
+				}
+
+				return;
+			}
+
 			mMarkCalculationResultDirty(mOperator.GetInputChangeSource(sender));
 		}
 	}

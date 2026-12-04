@@ -1,6 +1,7 @@
 using Gui.Form.Control;
 using Gui.Model;
 using Gui.Resolver;
+using System;
 using System.Collections.Generic;
 using System.Windows.Forms;
 
@@ -8,13 +9,31 @@ namespace Gui.Factory
 {
 	public static class MitamaSetInputModelFactory
 	{
-		public static MitamaSetInputModel Create(MitamaSlotInputControl[] slots, ComboBox[] setEffectComboBoxes, ComboBox[] uniqueEffectComboBoxes)
+		public static MitamaSetInputModel Create(
+			MitamaSlotInputControl[] slots,
+			ComboBox[] setEffectComboBoxes,
+			ComboBox[] uniqueEffectComboBoxes)
 		{
+			return Create(slots, setEffectComboBoxes, uniqueEffectComboBoxes, SetEffectMode.TwoSet);
+		}
+
+		public static MitamaSetInputModel Create(
+			MitamaSlotInputControl[] slots,
+			ComboBox[] setEffectComboBoxes,
+			ComboBox[] uniqueEffectComboBoxes,
+			SetEffectMode mode)
+		{
+			if (mode != SetEffectMode.TwoSet && mode != SetEffectMode.SixSet)
+			{
+				throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unsupported SetEffectMode.");
+			}
+
 			return new MitamaSetInputModel
 			{
+				SetEffectMode = mode,
 				Mitamas = createMitamas(slots),
-				SetEffects = createSetEffects(setEffectComboBoxes),
-				UniqueEffects = createUniqueEffects(uniqueEffectComboBoxes)
+				SetEffects = createSetEffects(setEffectComboBoxes, mode),
+				UniqueEffects = createUniqueEffects(uniqueEffectComboBoxes, mode)
 			};
 		}
 
@@ -75,19 +94,21 @@ namespace Gui.Factory
 			};
 		}
 
-		private static List<SetEffectInputModel> createSetEffects(ComboBox[] comboBoxes)
+		private static List<SetEffectInputModel> createSetEffects(ComboBox[] comboBoxes, SetEffectMode mode)
 		{
 			var list = new List<SetEffectInputModel>();
 
-			foreach (ComboBox comboBox in comboBoxes)
+			for (int i = 0; i < comboBoxes.Length; i++)
 			{
-				list.Add(createSetEffect(comboBox));
+				list.Add(mode == SetEffectMode.SixSet && i > 0
+					? createEmptyEffect()
+					: createSetEffect(comboBoxes[i], mode));
 			}
 
 			return list;
 		}
 
-		private static SetEffectInputModel createSetEffect(ComboBox comboBox)
+		private static SetEffectInputModel createSetEffect(ComboBox comboBox, SetEffectMode mode)
 		{
 			if (comboBox == null)
 			{
@@ -99,21 +120,35 @@ namespace Gui.Factory
 				Stat = new StatValueInputModel
 				{
 					Type = comboBox.Text,
-					ValueText = MitamaEffectValueResolver.ResolveSetEffect(comboBox.Text).ToString()
+					ValueText = MitamaEffectValueResolver.ResolveSetEffect(comboBox.Text, mode).ToString()
 				}
 			};
 		}
 
-		private static List<SetEffectInputModel> createUniqueEffects(ComboBox[] comboBoxes)
+		private static List<SetEffectInputModel> createUniqueEffects(ComboBox[] comboBoxes, SetEffectMode mode)
 		{
 			var list = new List<SetEffectInputModel>();
 
 			foreach (ComboBox comboBox in comboBoxes)
 			{
-				list.Add(createUniqueEffect(comboBox));
+				list.Add(mode == SetEffectMode.SixSet
+					? createEmptyEffect()
+					: createUniqueEffect(comboBox));
 			}
 
 			return list;
+		}
+
+		private static SetEffectInputModel createEmptyEffect()
+		{
+			return new SetEffectInputModel
+			{
+				Stat = new StatValueInputModel
+				{
+					Type = "",
+					ValueText = "0"
+				}
+			};
 		}
 
 		private static SetEffectInputModel createUniqueEffect(ComboBox comboBox)
