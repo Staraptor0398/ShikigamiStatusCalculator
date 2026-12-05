@@ -1,0 +1,48 @@
+# SixSetEffectCalculation.scenario
+#
+# 6セット効果モードで「素早さ」を選択した場合、
+# 計算結果の素早さだけが6セット効果の定義値50だけ増加することを確認する。
+#
+# 既存のVersion 2御魂セットを読み込んだ後、
+# 6セットモードへ切り替えて既存効果をクリアし、
+# 基準計算と対象計算を比較する。
+
+START
+
+OPEN GUI
+
+# 正常な式神と御魂6個を設定する
+SEL SHIKIGAMI "願紡縁結神"
+LOAD MITAMA "../02_Calculation/TestData/Valid.mitama.json"
+
+# 6セットモードへ切り替え、既存の2セット効果をクリアする
+SEL SET EFFECT MODE 6
+CHECK SET EFFECT MODE 6
+EQUIP MITAMA SET 1 "該当なし"
+
+# 効果未選択の計算結果を比較元Snapshotとして保存する
+CALC
+CHECK CALC
+SAVE SNAPSHOT BASE
+
+# 6セット効果として素早さを選択して再計算する
+EQUIP MITAMA SET 1 "素早さ"
+CALC
+CHECK CALC
+SAVE SNAPSHOT TARGET
+
+# BASEとTARGETの差分を比較する
+COMPARE SAVED SNAPSHOT
+CHECK SNAPSHOT COMPARISON "攻撃力" "0"
+CHECK SNAPSHOT COMPARISON "HP" "0"
+CHECK SNAPSHOT COMPARISON "防御力" "0"
+CHECK SNAPSHOT COMPARISON "素早さ" "+50"
+CHECK SNAPSHOT COMPARISON "会心率" "0"
+CHECK SNAPSHOT COMPARISON "会心DMG" "0"
+CHECK SNAPSHOT COMPARISON "効果命中" "0"
+CHECK SNAPSHOT COMPARISON "効果抵抗" "0"
+
+CLOSE DIALOG
+CLOSE GUI
+
+END

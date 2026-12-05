@@ -1,0 +1,49 @@
+# ClearSixSetEffectMode.scenario
+#
+# 6セット効果を入力済みの状態でCLEARをキャンセルした場合は
+# モード・入力・計算結果・保存レベルを維持し、
+# 確定した場合はGui.exe自身の初期化でモード2とクリア状態へ戻ることを確認する。
+
+START
+
+OPEN GUI
+
+SEL SHIKIGAMI "願紡縁結神"
+LOAD MITAMA "../02_Calculation/TestData/Valid.mitama.json"
+SEL SET EFFECT MODE 6
+CHECK SET EFFECT MODE 6
+EQUIP MITAMA SET 1 "素早さ"
+
+CALC
+CHECK CALC
+
+# キャンセル前の入力、計算詳細、保存レベルを保持する
+CAPTURE INPUT
+OPEN CALC DETAIL
+CAPTURE CALC DETAIL
+CLOSE CALC DETAIL
+CHECK SAVEDATA LEVEL SNAPSHOT
+
+# CLEARキャンセル
+OPEN CLEAR DIALOG
+CHECK DIALOG "入力内容と計算結果をクリアします。よろしいですか？"
+CANCEL DIALOG
+
+CHECK SET EFFECT MODE 6
+CHECK INPUT UNCHANGED
+CHECK CALC
+OPEN CALC DETAIL
+CHECK CALC DETAIL UNCHANGED
+CLOSE CALC DETAIL
+CHECK SAVEDATA LEVEL SNAPSHOT
+
+# CLEAR確定はScenarioRunnerのモード選択を行わず、
+# Gui.exeの初期化処理によるモード2への復帰を確認する
+CLEAR
+CHECK SET EFFECT MODE 2
+CHECK CLEARED
+CHECK SAVEDATA LEVEL NONE
+
+CLOSE GUI
+
+END

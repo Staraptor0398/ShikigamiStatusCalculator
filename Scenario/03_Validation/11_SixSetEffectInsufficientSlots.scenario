@@ -1,0 +1,61 @@
+# SixSetEffectInsufficientSlots.scenario
+#
+# 6セット効果モードで御魂5個、効果未選択は計算成功、
+# 効果選択済みは装備数不足のValidationエラー、
+# 6個になると計算成功となる5個・6個の境界を確認する。
+
+START
+
+OPEN GUI
+
+# 正常な式神と御魂5個を設定する
+SEL SHIKIGAMI "願紡縁結神"
+
+EQUIP MITAMA MAIN 1 "攻撃力"
+EQUIP MITAMA SUB 1 1 "追加攻撃力" "5"
+EQUIP MITAMA SUB 1 2 "会心率" "3"
+EQUIP MITAMA SUB 1 3 "会心DMG" "8"
+
+EQUIP MITAMA MAIN 2 "素早さ"
+EQUIP MITAMA SUB 2 1 "追加HP" "3"
+EQUIP MITAMA SUB 2 2 "追加攻撃力" "3"
+EQUIP MITAMA SUB 2 3 "会心率" "10"
+
+EQUIP MITAMA MAIN 3 "防御力"
+EQUIP MITAMA SUB 3 1 "攻撃力" "5"
+EQUIP MITAMA SUB 3 2 "会心率" "3"
+EQUIP MITAMA SUB 3 3 "効果抵抗" "5"
+
+EQUIP MITAMA MAIN 4 "追加HP"
+EQUIP MITAMA SUB 4 1 "防御力" "5"
+EQUIP MITAMA SUB 4 2 "素早さ" "3"
+EQUIP MITAMA SUB 4 3 "会心DMG" "8"
+
+EQUIP MITAMA MAIN 5 "HP"
+EQUIP MITAMA SUB 5 1 "HP" "100"
+EQUIP MITAMA SUB 5 2 "会心率" "3"
+EQUIP MITAMA SUB 5 3 "会心DMG" "8"
+
+# A. 6セットモードで効果未選択の御魂5個は計算成功
+SEL SET EFFECT MODE 6
+CHECK SET EFFECT MODE 6
+CALC
+CHECK CALC
+
+# B. 6セット効果を選択すると装備数不足を検証する
+EQUIP MITAMA SET 1 "素早さ"
+CALC
+CHECK DIALOG "選択されている2セット効果と固有効果に対して、装備中の御魂数が足りません。"
+CLOSE DIALOG
+
+# C. 不足分の6番御魂を同一セッションで追加して再計算する
+EQUIP MITAMA MAIN 6 "会心DMG"
+EQUIP MITAMA SUB 6 1 "追加防御力" "5"
+EQUIP MITAMA SUB 6 2 "追加攻撃力" "3"
+EQUIP MITAMA SUB 6 3 "素早さ" "3"
+CALC
+CHECK CALC
+
+CLOSE GUI
+
+END

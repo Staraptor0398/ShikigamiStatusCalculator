@@ -1,0 +1,36 @@
+# SelectSameSetEffectMode.scenario
+#
+# 2セットモードと6セットモードの再選択が、
+# 入力済みの効果を含む現在の入力状態を変更しないことを確認する。
+
+START
+
+OPEN GUI
+
+# 2セットモードで効果入力済みの状態を保持する
+SEL SHIKIGAMI "願紡縁結神"
+LOAD MITAMA "../02_Calculation/TestData/Valid.mitama.json"
+CHECK SET EFFECT MODE 2
+EQUIP MITAMA SET 1 "会心率"
+EQUIP MITAMA SET 2 "会心DMG"
+EQUIP MITAMA UNIQUE 1 "追加攻撃力"
+EQUIP MITAMA UNIQUE 2 "追加HP"
+
+CAPTURE INPUT
+SEL SET EFFECT MODE 2
+CHECK SET EFFECT MODE 2
+CHECK INPUT UNCHANGED
+
+# 6セットモードへ切り替え、効果入力済みの状態を保持する
+SEL SET EFFECT MODE 6
+EQUIP MITAMA SET 1 "素早さ"
+CHECK SET EFFECT MODE 6
+
+CAPTURE INPUT
+SEL SET EFFECT MODE 6
+CHECK SET EFFECT MODE 6
+CHECK INPUT UNCHANGED
+
+CLOSE GUI
+
+END
