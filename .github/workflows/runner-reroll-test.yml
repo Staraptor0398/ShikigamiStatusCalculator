@@ -82,7 +82,7 @@ jobs:
           Write-Host "Process startup median: $($result.ProcessStartupMedianMs) ms"
 
       - name: Publish candidate
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: runner-candidate-${{ matrix.id }}
           path: |
@@ -311,7 +311,7 @@ jobs:
 
       - name: Publish selection
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: runner-selection
           path: RunnerSelection/

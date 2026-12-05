@@ -19,7 +19,7 @@ jobs:
 
     steps:
       - name: Checkout measurement script
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           sparse-checkout: |
             Script/MeasureRunnerPerformance.ps1
@@ -64,7 +64,7 @@ jobs:
           Write-Host "Process startup median: $($result.ProcessStartupMedianMs) ms"
 
       - name: Upload discovery result
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: runner-cpu-${{ matrix.id }}
           path: RunnerPerformance/
@@ -85,13 +85,13 @@ jobs:
 
     steps:
       - name: Checkout catalog and aggregation script
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: master
           persist-credentials: true
 
       - name: Download discovery results
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: runner-cpu-*
           path: discoveries
@@ -105,7 +105,7 @@ jobs:
 
       - name: Upload discovery summary
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: runner-cpu-summary
           path: summary/

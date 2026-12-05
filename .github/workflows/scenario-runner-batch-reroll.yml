@@ -255,7 +255,7 @@ jobs:
           Write-Host "Commit: $commit"
 
       - name: Upload build binaries
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scenario-runner-build
           path: BuildArtifact/
@@ -331,7 +331,7 @@ jobs:
           Write-Host "Process startup median: $($result.ProcessStartupMedianMs) ms"
 
       - name: Publish candidate
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: runner-candidate-${{ matrix.id }}
           path: |
@@ -1199,7 +1199,7 @@ jobs:
 
       - name: Upload diagnostic analysis
         if: always() && steps.selection.outputs.selected == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scenario-runner-diagnostic-analysis
           path: DiagnosticAnalysis/
@@ -1208,7 +1208,7 @@ jobs:
 
       - name: Upload Runner performance
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scenario-runner-performance-${{ matrix.id }}
           path: RunnerPerformance/
@@ -1217,7 +1217,7 @@ jobs:
 
       - name: Upload Scenario Batch video
         if: always() && steps.selection.outputs.selected == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scenario-runner-batch-video
           path: ScenarioVideo\ScenarioBatch.mp4
@@ -1225,7 +1225,7 @@ jobs:
 
       - name: Upload failure captures
         if: failure() && steps.selection.outputs.selected == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scenario-runner-batch-captures
           path: ScenarioRunnerCli\bin\x64\Release\Capture
@@ -1233,7 +1233,7 @@ jobs:
 
       - name: Upload logs
         if: always() && steps.selection.outputs.selected == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scenario-runner-batch-logs
           path: |
@@ -1421,7 +1421,7 @@ jobs:
 
       - name: Upload failure reproduction package
         if: ${{ failure() && steps.scenario_batch.outcome == 'failure' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scenario-runner-batch-reproduction
           path: FailureReproduction/
@@ -1579,7 +1579,7 @@ jobs:
 
       - name: Publish selection
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: runner-selection
           path: RunnerSelection/
