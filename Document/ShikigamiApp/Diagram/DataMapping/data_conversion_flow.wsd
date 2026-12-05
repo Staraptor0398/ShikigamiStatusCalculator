@@ -27,8 +27,10 @@ rectangle "Gateway / DTO" as Dto {
    rectangle "DTO" as DtoModel
 }
 
+rectangle "Gui / InputModel" as InputModel
+
 package "Gui / Converter" as GuiBoundary {
-   rectangle "DTO ⇔ SaveData 変換" as GuiRole
+   rectangle "InputModel → DTO\nInputModel ⇔ SaveData\nDTO ⇔ SaveData" as GuiRole
    rectangle "StatusConverter\nStatTypeConverter\nStatValueConverter\nMitamaConverter\nMitamaSetConverter\nSetEffectConverter" as GuiConverters
 }
 
@@ -42,8 +44,9 @@ rectangle "SaveData / Model" as SaveData {
 NativeModel <--> GatewayRole : Native
 GatewayRole <--> DtoModel : DTO
 
-DtoModel <--> GuiRole : DTO
-GuiRole <--> SaveDataModel : SaveData
+DtoModel <--> GuiRole : DTO / 境界接続
+GuiRole <--> SaveDataModel : SaveData / 境界接続
+InputModel --> GuiRole : InputModelを変換元として接続
 
 GatewayRole --> GatewayConverters : 担当
 GuiRole --> GuiConverters : 担当
@@ -97,6 +100,62 @@ package "代表例: 文字列境界" as StringExample {
 }
 
 ' ============================================================
+' Example 4 : MitamaSet
+' ============================================================
+package "代表例: MitamaSet" as MitamaSetExample {
+   package "計算経路" as MitamaSetCalculation {
+      rectangle "MitamaSetInputModel\nSetEffectMode: enum" as ExInputMitamaSet
+      rectangle "MitamaSetDto\nSetEffectModeなし" as ExDtoMitamaSet
+      rectangle "Native MitamaSet\nSetEffectModeなし" as ExNativeMitamaSet
+      rectangle "Gui MitamaSetConverter\nToDto()" as ExInputToDto
+      rectangle "Gateway MitamaSetConverter\ntoNative()" as ExDtoToNative
+
+      ExInputMitamaSet --> ExInputToDto
+      ExInputToDto --> ExDtoMitamaSet
+      ExDtoMitamaSet --> ExDtoToNative
+      ExDtoToNative --> ExNativeMitamaSet
+   }
+
+   package "通常の保存経路" as MitamaSetSave {
+      rectangle "MitamaSetInputModel" as ExSaveInputMitamaSet
+      rectangle "MitamaSetSaveData\nSetEffectMode: string" as ExSaveMitamaSet
+      rectangle "Gui MitamaSetConverter\nToSaveData(inputModel)" as ExSaveConverter
+
+      ExSaveInputMitamaSet --> ExSaveConverter
+      ExSaveConverter --> ExSaveMitamaSet
+   }
+
+   package "通常の読込経路" as MitamaSetLoad {
+      rectangle "MitamaSetSaveData\nSetEffectMode: string" as ExLoadMitamaSet
+      rectangle "MitamaSetInputModel\nSetEffectMode: enum" as ExLoadInputMitamaSet
+      rectangle "Gui MitamaSetConverter\nToInputModel()" as ExLoadConverter
+
+      ExLoadMitamaSet --> ExLoadConverter
+      ExLoadConverter --> ExLoadInputMitamaSet
+   }
+
+   package "DTOからの別保存オーバーロード" as MitamaSetDtoSave {
+      rectangle "MitamaSetDto\nSetEffectModeなし" as ExDtoSaveMitamaSet
+      rectangle "MitamaSetSaveData\nSetEffectMode未設定" as ExDtoSaveDataMitamaSet
+      rectangle "Gui MitamaSetConverter\nToSaveData(dto)" as ExDtoSaveConverter
+
+      ExDtoSaveMitamaSet --> ExDtoSaveConverter
+      ExDtoSaveConverter --> ExDtoSaveDataMitamaSet
+   }
+
+   note bottom of MitamaSetExample
+      InputModelはモードに応じて解決済みの効果値を保持する。
+      計算経路はMitamaSetConverter.ToDto()からGateway Converter.toNative()。
+      御魂・セット効果・固有効果を渡し、SetEffectModeはDTO / Coreへ渡さない。
+
+      通常の保存・読込はGui MitamaSetConverterのToSaveData(inputModel) /
+      ToInputModel()でInputModelとSaveDataを直接変換し、MitamaSetDtoを経由しない。
+      ToSaveData(dto)はSetEffectModeを設定しない。
+      不正なSaveDataモード文字列はToInputModel()でFormatException。
+   end note
+}
+
+' ============================================================
 ' Notes
 ' ============================================================
 note bottom of GatewayBoundary
@@ -114,10 +173,19 @@ end note
 note bottom of GuiBoundary
 <b>Gui境界の責務</b>
 
-DTO と SaveData の
-保存形式上の差異を吸収する。
+InputModelとDTO / SaveDataの変換、および
+DTOとSaveData間の保存形式上の差異を吸収する。
+
+全体構成図の双方向矢印は境界の接続関係を示し、
+個別APIの変換方向を表すものではない。
+MitamaSetInputModel → MitamaSetDto (ToDto)
+MitamaSetInputModel ⇔ MitamaSetSaveData (ToSaveData(inputModel) / ToInputModel)
+MitamaSetDto → MitamaSetSaveData (ToSaveData(dto))
+MitamaSetDto → MitamaSetInputModel の変換APIは存在しない。
 
 例:
+MitamaSetInputModel → MitamaSetDto
+MitamaSetInputModel ⇔ MitamaSetSaveData
 StatTypeDto → string
 StatusDto → StatusSaveData
 Additional系は保存対象外

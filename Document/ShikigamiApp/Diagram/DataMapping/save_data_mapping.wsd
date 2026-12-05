@@ -10,6 +10,14 @@ legend
 | ShikigamiDto | Name | CalculationSnapshotSaveData | ShikigamiName |
 | CalculationResultDto | MitamaOnlyStatus | CalculationSnapshotSaveData | MitamaStatus |
 | CalculationResultDto | FinalStatus | CalculationSnapshotSaveData | FinalStatus |
+| MitamaSetInputModel | SetEffectMode (enum) | MitamaSetSaveData | SetEffectMode (string) |
+
+通常保存: MitamaSetConverter.ToSaveData(inputModel)（Native / DTOを経由しない）。
+SetEffectMode.TwoSet → "TwoSet"
+SetEffectMode.SixSet → "SixSet"
+
+MitamaSetConverter.ToSaveData(MitamaSetDto)は別経路であり、
+DTO入力のオーバーロードはSetEffectModeを設定しない。
 endlegend
 
 @enduml

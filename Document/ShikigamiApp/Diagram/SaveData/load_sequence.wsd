@@ -3,6 +3,8 @@ title ShikigamiApp Load シーケンス
 
 hide footbox
 
+scale 0.93
+
 actor "ユーザー" as User
 participant "MainForm" as MainForm
 participant "SaveDataLoadDialog" as LoadDialog
@@ -11,12 +13,10 @@ participant "SaveDataApplyFunction" as ApplyFunction
 participant "MitamaInputOperator" as MitamaInputOperator
 participant "SaveDataAccess" as SaveDataAccess
 participant "JsonDataAccess" as JsonDataAccess
-participant "JsonParser" as JsonParser
-participant "JsonObjectConverter" as JsonObjectConverter
 participant "SaveDataMigrator" as Migrator
-participant "JsonMigrationWriter" as MigrationWriter
 participant "MitamaSetConverter" as MitamaSetConverter
 participant "ShikigamiSelectionFunction" as ShikigamiSelectionFunction
+participant "ShikigamiSelectionOperator" as ShikigamiSelectionOperator
 participant "SaveDataInputModelValidator" as InputValidator
 participant "MitamaSetInputModelApplicator" as InputModelApplicator
 database "JSONファイル" as JsonFile
@@ -29,6 +29,8 @@ alt キャンセル
     MainForm --> User : 読込せず終了
 else OK
     LoadDialog --> MainForm : 読込形式 / ファイルパス
+    group MainForm outer try
+    group inner try
     MainForm -> MainForm : setOperationState(LOADING)
     note right of MainForm
         LOADING中は保存・読込ボタンを無効化し、
@@ -36,7 +38,6 @@ else OK
     end note
     MainForm -> MainForm : Logger.Info("SaveData.Load", "Started")
 
-    group try 読込・適用
         MainForm -> LoadFunction : Load(loadType, filePath)
 
         group ファイル読込・Version確認
@@ -52,39 +53,32 @@ else OK
             JsonDataAccess --> SaveDataAccess : json
 
             SaveDataAccess -> JsonDataAccess : GetVersion(json)
-            JsonDataAccess -> JsonParser : Parse(json)
-            JsonParser --> JsonDataAccess : Dictionary<string, object>
-
-            opt Versionプロパティあり
-                JsonDataAccess -> JsonObjectConverter : ConvertTo(value, typeof(int))
-                JsonObjectConverter --> JsonDataAccess : Version
-            end
-
             JsonDataAccess --> SaveDataAccess : sourceVersion（未指定時は1）
 
-            alt 保存Version > 現行Version
+            alt 保存Version > 現行Version（3）
                 SaveDataAccess --> LoadFunction : NotSupportedException
-            else 保存Version < 現行Version
-                SaveDataAccess -> Migrator : Migrate(json, currentVersion, sourceVersion)
-                Migrator -> JsonParser : Parse(json)
-                JsonParser --> Migrator : Dictionary<string, object>
-                Migrator -> Migrator : Versionに応じたデータ構造の変換
-                Migrator -> MigrationWriter : Write(root)
-                MigrationWriter --> Migrator : 移行後JSON文字列
-                Migrator --> SaveDataAccess : 移行後JSON文字列
-            else 保存Version == 現行Version
-                SaveDataAccess -> SaveDataAccess : マイグレーション不要
+            else 保存Version <= 現行Version（3）
+                alt 保存Version == 現行Version（3）
+                    SaveDataAccess -> SaveDataAccess : マイグレーション不要
+                else 保存Version < 現行Version（3）
+                    SaveDataAccess -> Migrator : Migrate(json, currentVersion, sourceVersion)
+                    Migrator --> SaveDataAccess : 移行後JSON文字列
+                end
+
+                opt Version確認・Migrationが成功
+                    SaveDataAccess -> JsonDataAccess : Deserialize<SaveDataFile<T>>(json)
+                    JsonDataAccess --> SaveDataAccess : SaveDataFile<T>
+                    SaveDataAccess --> LoadFunction : file.Data
+                end
             end
 
-            opt Version確認・移行が成功
-                SaveDataAccess -> JsonDataAccess : Deserialize<SaveDataFile<T>>(json)
-                JsonDataAccess -> JsonParser : Parse(json)
-                JsonParser --> JsonDataAccess : JSON解析結果
-                JsonDataAccess -> JsonObjectConverter : ConvertTo(value, typeof(SaveDataFile<T>))
-                JsonObjectConverter --> JsonDataAccess : SaveDataFile<T>
-                JsonDataAccess --> SaveDataAccess : SaveDataFile<T>
-                SaveDataAccess --> LoadFunction : file.Data
-            end
+            note over SaveDataAccess,Migrator
+                Build / MitamaSetはVersion 3。v1→2で旧効果構造、v2→3で"TwoSet"を設定（v1→3は段階移行）。
+                v3はMigration・欠落モード補完なし。MigrationはJSON内だけを変換し元ファイルを書き戻さない。
+                GetVersion: JsonParser.Parse + JsonObjectConverter.ConvertTo(int)。Version省略時は1。
+                Migrate: Parse後に変換しJsonMigrationWriter.Writeで出力。Deserialize: 再ParseしObjectConverterでモデル化。
+                Read / Version確認 / Migrationの例外はDeserializeへ進まず、Deserialize例外はInputModel生成を中断する。
+            end note
         end
 
         group InputModel生成・適用前検証
@@ -95,19 +89,23 @@ else OK
                 LoadFunction -> LoadFunction : inputModel != null を確認
                 LoadFunction -> ShikigamiSelectionFunction : ValidateBuildShikigami(ShikigamiName)
                 ShikigamiSelectionFunction --> LoadFunction : 検証完了
-                LoadFunction -> MitamaInputOperator : ValidateInputModel(inputModel)
-                MitamaInputOperator -> InputValidator : Validate(inputModel, controls...)
-                InputValidator --> MitamaInputOperator : 検証完了
-                MitamaInputOperator --> LoadFunction : 検証完了
             else MitamaSet
                 LoadFunction -> MitamaSetConverter : ToInputModel(data)
                 MitamaSetConverter --> LoadFunction : MitamaSetInputModel
                 LoadFunction -> LoadFunction : inputModel != null を確認
-                LoadFunction -> MitamaInputOperator : ValidateInputModel(inputModel)
-                MitamaInputOperator -> InputValidator : Validate(inputModel, controls...)
-                InputValidator --> MitamaInputOperator : 検証完了
-                MitamaInputOperator --> LoadFunction : 検証完了
             end
+
+            LoadFunction -> MitamaInputOperator : ValidateInputModel(inputModel)
+            MitamaInputOperator -> InputValidator : Validate(inputModel, controls...)
+            InputValidator --> MitamaInputOperator : 検証完了
+            MitamaInputOperator --> LoadFunction : 検証完了
+
+            note over LoadFunction,InputValidator
+                ToInputModelは"TwoSet" / "SixSet"をenumへ変換し、不正・欠落値はFormatException。
+                メイン／サブ候補は各ComboBox.Itemsで検証する。
+                セット／固有効果はInputModelのモードとMitamaEffectValueDefinitionで候補・無効枠を検証する。
+                装備数Validationとは別。読込・Migration・変換・Validationの例外はApply / UI適用 / Rollbackに進まない。
+            end note
         end
 
         LoadFunction --> MainForm : inputModel（Build時はshikigamiNameも）
@@ -115,13 +113,18 @@ else OK
         MainForm -> ApplyFunction : Apply(loadType, shikigamiName, inputModel)
 
         group applyWithRollback
-            ApplyFunction -> ApplyFunction : 現在のInputModel・式神・レア度を退避
+            ApplyFunction -> MitamaInputOperator : CreateInputModel()
+            MitamaInputOperator --> ApplyFunction : 現在のMitamaSetInputModel\n（SetEffectModeを含む）
+            ApplyFunction -> ShikigamiSelectionOperator : GetSelectedShikigami()
+            ShikigamiSelectionOperator --> ApplyFunction : selectedShikigami
+            ApplyFunction -> ApplyFunction : previousShikigamiName = selectedShikigami?.Name
+            ApplyFunction -> ShikigamiSelectionOperator : GetSelectedRarity()
+            ShikigamiSelectionOperator --> ApplyFunction : previousRarity
 
             note over ApplyFunction
-                Buildの場合は式神選択適用後に御魂入力を適用する。
-                MitamaSetの場合は御魂入力のみ適用する。
-                UI適用中に例外が発生した場合、後続の正常処理は実行されず
-                ロールバックを試行する。
+                退避はUI適用開始前に行う。
+                Buildは式神選択適用後に御魂入力を適用し、
+                MitamaSetは御魂入力のみ適用する。
             end note
 
             group try UI適用
@@ -130,22 +133,53 @@ else OK
                     ShikigamiSelectionFunction --> ApplyFunction : 完了
                 end
                 ApplyFunction -> MitamaInputOperator : ApplyInputModel(inputModel)
+                MitamaInputOperator -> MitamaInputOperator : SetSetEffectMode(inputModel.SetEffectMode)
+                alt 現在と異なるモード
+                    MitamaInputOperator -> MitamaInputOperator : 効果入力をリセットし、候補・Enabled状態を更新
+                else 同一モード
+                    MitamaInputOperator -> MitamaInputOperator : RadioButton選択状態を整合
+                end
                 MitamaInputOperator -> InputModelApplicator : Apply(inputModel, controls...)
+                note over MitamaInputOperator,InputModelApplicator
+                    SetSetEffectModeの後、同一モードでもApplicatorを実行する。
+                    適用順はメイン／サブステータス、セット効果、固有効果。
+                    無効枠のうち処理対象の項目はクリアしてスキップする。
+                    リストで省略された項目は一律に初期化しない。
+                end note
                 InputModelApplicator --> MitamaInputOperator : 完了
                 MitamaInputOperator --> ApplyFunction : 完了
             end
 
             alt UI適用中に例外
                 note over ApplyFunction
-                    ApplyShikigamiまたはApplyInputModelの例外を捕捉する。
-                    例外発生時点以降の正常処理は実行されない。
+                    ApplyShikigamiやApplyInputModelの途中で例外が発生した時点で
+                    tryを抜け、以降の正常適用処理を中断してcatchへ進む。
+                    下記Rollbackはそのcatchでのみ実行し、正常終了時は通らない。
                 end note
-                ApplyFunction -> ApplyFunction : 式神・レア度・InputModelの復元を試行
+                ApplyFunction -> ApplyFunction : SaveData.Rollback Started
+                ApplyFunction -> ShikigamiSelectionOperator : SetSelectedRarity(previousRarity)
+                alt 退避した式神名が空
+                    ApplyFunction -> ShikigamiSelectionOperator : ClearShikigamiSelection()
+                    ApplyFunction -> MitamaInputOperator : ApplyInputModel(previousInputModel)
+                else 退避した式神名あり
+                    ApplyFunction -> ShikigamiSelectionOperator : TrySelectShikigami(previousShikigamiName)
+                    ShikigamiSelectionOperator --> ApplyFunction : true / false
+                    alt true
+                        ApplyFunction -> MitamaInputOperator : ApplyInputModel(previousInputModel)
+                    else false
+                        ApplyFunction -> ApplyFunction : throw InvalidOperationException
+                    end
+                end
+                note right of ApplyFunction
+                    復元も通常と同じApplyInputModelを使い、モード適用後に入力を戻す。
+                    TrySelectShikigamiがfalseならInvalidOperationExceptionとなり、ApplyInputModelを実行せず失敗経路へ進む。
+                    復元中の他の例外もロールバック失敗となる。
+                end note
                 alt ロールバック成功
-                    ApplyFunction -> ApplyFunction : ロールバック完了ログ出力
+                    ApplyFunction -> ApplyFunction : Logger.Info("SaveData.Rollback", "Completed")
                     ApplyFunction --> MainForm : 元の適用例外を再送出
                 else ロールバック失敗
-                    ApplyFunction -> ApplyFunction : ロールバック失敗ログ出力
+                    ApplyFunction -> ApplyFunction : Logger.Error("SaveData.Rollback", "Failed")
                     ApplyFunction --> MainForm : SaveDataRollbackExceptionを送出
                 end
             else 例外なし
@@ -154,16 +188,18 @@ else OK
         end
     end
 
-    MainForm -> MainForm : setOperationState(IDLE)（finally）
+    MainForm -> MainForm : setOperationState(IDLE)（inner finally）
     note right of MainForm
-        正常終了・例外終了の両方で実行される。
+        Load / Applyの例外時もfinallyでIDLEへ復帰する。
+        LOADING中のDirty化は抑止される。
     end note
 
-    alt 正常終了（Load/Applyの例外なし）
-        MainForm -> MainForm : markCalculationResultDirty()
-        MainForm -> MainForm : Logger.Info("SaveData.Load", "Completed")
-        MainForm --> User : 読込処理終了
-    else 例外発生（Load/Applyから伝播）
+    MainForm -> MainForm : markCalculationResultDirty()
+    MainForm -> MainForm : Logger.Info("SaveData.Load", "Completed")
+    MainForm --> User : 読込処理終了
+    end
+
+    group MainForm outer catch（例外時のみ・通常完了からは到達しない）
         alt SaveDataRollbackException（ロールバック失敗）
             MainForm -> MainForm : CalculationResultFunction.Invalidate()
             opt 計算結果が存在した
@@ -176,6 +212,13 @@ else OK
         MainForm -> MainForm : MessageBox表示
         MainForm --> User : 読込処理終了
     end
+
+    note over MainForm,ApplyFunction
+        outer catchはLoad / Apply、finallyのIDLE復帰、Dirty化、Completedログの例外を捕捉する。
+        Load / Apply例外後は先にIDLEへ復帰。適用前失敗／Rollback成功は結果・Dirty維持、Rollback失敗のみInvalidate。
+        ApplyFunctionから戻った後の例外はRollback対象外。正常時はIDLE後にDirty化・Completedログ、
+        失敗時はFailedログ・ダイアログ。
+    end note
 end
 
 @enduml
