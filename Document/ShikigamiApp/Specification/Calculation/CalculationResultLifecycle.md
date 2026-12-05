@@ -6,7 +6,9 @@
 
 計算処理は`MainForm`から`CalculationFunction`へ、結果・Dirty状態の管理は`CalculationResultFunction`へ分離されている。対象は、これらのFunction、関連Operator、MainFormのイベント処理、およびSaveDataとの接点である。計算式そのもの、SaveDataのファイル形式、一般的な画面配置は対象外とする。
 
-**照合基準：** 2026-11-21時点のmaster `8e494fe76974ba4ae6d3b65d7a70dc393e8c76ec`。
+**照合基準（既存仕様）：** 2026-11-21時点のmaster `8e494fe76974ba4ae6d3b65d7a70dc393e8c76ec`。
+
+**セット効果モード追記の照合対象：** 2026-12-05時点のHEAD `5f40a69cd7fb570f74f9e151b541c1090e35258f`。この追記ではモード変更、Dirty化抑止、CLEAR、SaveData適用・Rollbackとの関係を確認した。
 
 ## 2. 基本方針
 
@@ -104,18 +106,21 @@ Dirtyは単純に「表示結果が古い」ことを意味しない。御魂の
 主な契機：
 
 - 式神の選択変更・選択解除
-- 御魂メイン／サブステータスとセット効果・固有効果の変更
+- 御魂メイン／サブステータス、セット効果・固有効果の変更
+- セット効果モードの実変更（効果値や計算結果の数値が変わらなくてもDirty化する。同一モード再選択は含まない）
 - 式神データの再読み込み・登録／編集後の選択反映
 - Build／MitamaSetの読込成功
 - CLEAR確定
 
 入力変更だけで自動再計算、保持結果破棄、表示消去、結果詳細表示禁止は行わない。
 
+セット効果モードの実変更も入力変更としてDirty化するが、前回の計算結果は破棄しない。モードを変更前へ戻してもCleanには復帰せず、同一モードの再選択はモード変更によるDirty化を発生させない。モード固有の候補・効果値・入力欄制御は[セット効果モード仕様](../Mitama/SetEffectMode.md)を参照する。
+
 ### 5.2 操作中のDirty化抑止
 
 MainFormは`MainFormOperationState`で`IDLE`、`LOADING`、`SAVING`、`CLEARING`等の操作状態を扱う。`CalculationResultFunction`へ渡す抑止条件は`LOADING`または`CLEARING`である。
 
-これによりLoad／CLEARのUI適用中に発火する入力変更イベントではDirty化を抑え、**操作終了後**にMainFormから明示的にDirty化する。Saveボタンの更新も別途操作状態によって制御する。
+これによりLoad／CLEARのUI適用中に発火する入力変更イベントではDirty化を抑え、**操作終了後**にMainFormから明示的にDirty化する。モード適用中に発火する効果ComboBoxの個別変更イベントもOperator内で抑止され、モード実変更のDirty通知と重複しない。SaveData読込・RollbackでInputModelのモードが切り替わる場合も、LOADING中のイベントによるDirty化は抑止される。Saveボタンの更新も別途操作状態によって制御する。
 
 ### 5.3 状態遷移の一覧
 
@@ -125,6 +130,9 @@ MainFormは`MainFormOperationState`で`IDLE`、`LOADING`、`SAVING`、`CLEARING`
 | 式神ありで計算成功 | 新結果あり | Clean | 可 | 可 |
 | 御魂のみで計算成功（通常状態） | 新結果あり | Dirty維持 | 可 | 不可 |
 | Cleanから入力変更 | 前回結果を保持 | Dirty | 可 | 不可 |
+| Cleanからセット効果モードを実変更 | 前回結果を保持 | Dirty | 可 | 不可 |
+| セット効果モードを元へ戻す | 前回結果を保持 | Dirty維持 | 可 | 不可 |
+| 同一セット効果モードを再選択 | 変更なし | 変更なし | 変更なし | 変更なし |
 | Dirtyから入力を元に戻す | 前回結果を保持 | Dirty維持 | 可 | 不可 |
 | 式神ありで再計算成功 | 新結果あり | Clean | 可 | 可 |
 | SaveData読込成功 | 前回結果を保持 | Dirty | 結果があれば可 | 不可 |
@@ -153,7 +161,7 @@ CLEARボタン押下時に`入力内容と計算結果をクリアします。�
 
 `MainForm.btnClear_Click()`は`MainForm.Clear.Started`を記録し、操作状態を`CLEARING`に変更して以下を実行する。
 
-1. `clearInputs()`で式神選択、御魂・効果入力、結果表示欄を初期化する。内部では`ShikigamiSelectionOperator.ClearShikigamiSelection()`、`MitamaInputFunction.Clear()`、`CalculationResultFunction.ClearTexts()`を呼び出す。
+1. `clearInputs()`で式神選択、御魂・効果入力、結果表示欄を初期化する。内部では`ShikigamiSelectionOperator.ClearShikigamiSelection()`、`MitamaInputFunction.Clear()`、`CalculationResultFunction.ClearTexts()`を呼び出す。御魂入力のCLEARはセット効果モードを`TwoSet`へ戻す。
 2. `deleteLastCalculationResult()`から`CalculationResultFunction.DeleteResult()`を呼び出し、保持結果を破棄する。DEBUGビルドではテストソースも破棄する。
 3. 操作状態を`IDLE`に戻した後、`markCalculationResultDirty()`でDirty化する。
 4. `MainForm.Clear.Completed`を記録する。
@@ -228,6 +236,8 @@ SaveボタンのEnabled状態は、特定の保存形式（特にCalculationSnap
 - SaveData読込成功時に前回結果を保持したままDirty化すること。
 - SaveData適用失敗時のロールバック成功では計算結果を維持すること。
 - SaveDataロールバック失敗では計算結果を破棄し、結果詳細表示・Snapshot保存が不可になること。
+- Clean状態でセット効果モードを実変更すると、数値差がなくても保持結果を残したままDirty化し、元のモードへ戻してもCleanに戻らないこと。同一モード再選択では状態を変更しないこと。
+- CLEAR確定で2セットモードへ戻り、キャンセルではモードを含む入力状態を維持すること。
 - SaveボタンのEnabled状態とSnapshot保存条件が別々に判定されること。
 
 上記は現行実装の契約から抽出したテスト観点であり、すべてのケースについて個別テストの存在やPASSを保証するものではない。
@@ -236,6 +246,7 @@ SaveボタンのEnabled状態は、特定の保存形式（特にCalculationSnap
 
 - `../Logger/LoggerSpecification.md`：Gui診断ログの共通仕様
 - `../Logger/LogEventDefinition.md`：Calculation、Calculation.Result、SaveData、MainForm.Clearのイベント定義
+- [セット効果モード仕様](../Mitama/SetEffectMode.md)：モード、候補・効果値、入力状態と装備数Validation
 - `../../Diagram/Calculation/calculation_sequence.wsd`：計算処理シーケンス図（図の実装同期は別途確認）
 - `../../Diagram/SaveData/load_sequence.wsd`：SaveData読込シーケンス図
 - `../../Diagram/SaveData/save_sequence.wsd`：SaveData保存シーケンス図

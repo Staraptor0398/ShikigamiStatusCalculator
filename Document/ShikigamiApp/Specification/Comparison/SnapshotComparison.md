@@ -18,8 +18,8 @@
 | `Gui.Function.SnapshotComparisonOutcome` | 比較結果区分。`SUCCESS`、`SNAPSHOT_NULL`、`STATUS_NULL` |
 | `SaveData.Access.SaveDataAccess` | `LoadSnapshot()`によるSnapshot読込。JSON読込、Version確認、必要時マイグレーション、`SaveDataFile<CalculationSnapshotSaveData>`のデシリアライズと`Data`取得 |
 | `SaveData.Access.JsonDataAccess` | UTF-8テキスト読込、`Version`取得、JSONデシリアライズ |
-| `SaveData.Migration.SaveDataMigrator` | 保存Versionが現行Versionより古い場合のマイグレーション（現行実装で確認できるのはVersion 1からの移行） |
-| `SaveData.Definition.SaveDataVersionDefinition` | `CalculationSnapshot`の現行Version（Version 2） |
+| `SaveData.Migration.SaveDataMigrator` | 保存Versionが現行Versionより古い場合のマイグレーション。Version 1から2、Version 2から3への段階的移行を行う |
+| `SaveData.Definition.SaveDataVersionDefinition` | `CalculationSnapshot`の現行Version（Version 3） |
 | `SaveData.Model.CalculationSnapshotSaveData` | 読込対象Snapshotデータ。`SnapshotName`、`CreatedAt`、`ShikigamiName`、`MitamaSet`、`MitamaStatus`、`FinalStatus`を保持する |
 | `SaveData.Model.StatusSaveData` | Snapshot内ステータスデータ。`Attack`、`HP`、`Defense`、`Speed`、`CritRate`、`CritDamage`、`EffectHit`、`EffectResist`を保持する |
 | `Gui.Converter.StatusConverter` | Gui側変換。`ToDto(StatusSaveData)`で`FinalStatus`を`StatusDto`へ変換し、`null`入力時は`null`を返す |
@@ -97,7 +97,11 @@
 4. `sourceVersion < currentVersion.Version`の場合、`SaveDataMigrator.Migrate(json, currentVersion, sourceVersion)`で移行後JSONを得る。
 5. `JsonDataAccess.Deserialize<SaveDataFile<CalculationSnapshotSaveData>>(json, track)`で`SaveDataFile`を復元し、`file == null ? default : file.Data`を返す。
 
-`CalculationSnapshot`の現行Versionは2である（`SaveDataVersionDefinition.CalculationSnapshot`）。`SaveDataMigrator`の現行実装で確認できる移行は、`sourceVersion == 1`の場合に`MitamaSet`配下の`SetEffects` / `UniqueEffects`を変換し、`{ "Version": 2, "Data": <変換後ルート> }`形式へラップする処理である。`sourceVersion`が1以外で未対応の場合は`NotSupportedException`を送出する。
+`CalculationSnapshot`の現行Versionは3である（`SaveDataVersionDefinition.CalculationSnapshot`）。Version 1からの読込では、まず旧形式の`SetEffects` / `UniqueEffects`をVersion 2の`Stat`構造へ変換し、次にVersion 2から3へのMigrationで`Data.MitamaSet.SetEffectMode`へ`"TwoSet"`を設定する。Version 2からの読込では後者を実行する。したがってVersion 1は1→2→3の順に移行する。Migrationは読込処理中にJSONを変換するもので、元ファイルを書き換えない。
+
+Version 3のSnapshotでは、`Data.MitamaSet`に`SetEffectMode`が含まれる。
+
+Snapshot比較では`SaveDataAccess.LoadSnapshot()`によるJSON構造・Version確認・必要なMigration・デシリアライズを行うが、`SnapshotComparisonFunction.TryCompare()`は`MitamaSetConverter.ToInputModel()`を呼び出さない。比較に使うのは`FinalStatus`であるため、`MitamaSet.SetEffectMode`文字列をConverterで変換・検証する処理は比較経路に含まれない。Version 3のモード値の欠落や未知文字列をSnapshot比較時に自動補完・拒否する仕様ではない。また、Snapshot間でモードが異なることを理由に比較を禁止しない。
 
 読込結果が`null`になる経路として、デシリアライズ結果の`file`が`null`の場合に`load`が`default`を返すことが確認できる。一方、ファイル読込失敗、JSON形式不正、未対応Version、マイグレーション失敗、デシリアライズ失敗などは例外として伝播し得る。`null`戻り値と例外伝播を混同しない。
 
@@ -203,4 +207,5 @@ Gateway側`StatusConverter::toNative`は、8項目に加えて`AdditionalAttackR
 - [SaveData保存仕様](../SaveData/SaveDataSave.md)
 - [SaveData読込・UI適用・ロールバック仕様](../SaveData/SaveDataLoadAndRollback.md)
 - [計算結果ライフサイクル仕様](../Calculation/CalculationResultLifecycle.md)
+- [セット効果モード仕様](../Mitama/SetEffectMode.md)
 - [ログイベント定義](../Logger/LogEventDefinition.md)

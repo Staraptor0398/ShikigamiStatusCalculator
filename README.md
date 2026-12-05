@@ -41,9 +41,10 @@ The application allows users to:
 
 - Select mitama main stats.
 - Select and enter mitama sub stats.
-- Select set effects.
-- Select unique effects.
+- Select either two-set or six-set effects; unique effects are available in two-set mode.
 - Calculate final status values.
+
+See the [set-effect mode specification](Document/ShikigamiApp/Specification/Mitama/SetEffectMode.md) for the available effects and input behavior.
 
 ### Save and Load
 
@@ -56,18 +57,21 @@ Stores:
 - Selected shikigami
 - Mitama information
 - Calculation settings
+- Selected set-effect mode
 
 #### MitamaSet
 
 Stores:
 
 - Mitama information only
+- Selected set-effect mode
 
 #### CalculationSnapshot
 
 Stores:
 
 - Calculation result snapshots
+- The set-effect mode in the saved mitama set
 
 ### Snapshot Comparison
 

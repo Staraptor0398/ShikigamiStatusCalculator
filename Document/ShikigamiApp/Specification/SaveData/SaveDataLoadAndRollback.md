@@ -26,7 +26,7 @@
 | `SaveData.Access.SaveDataAccess` | 種別別の読込/保存。読込時はテキスト読込、Version確認、必要時マイグレーション、デシリアライズを行う |
 | `SaveData.Access.JsonDataAccess` | JSONファイル読込、`Version`取得、`SaveDataFile<T>`へのデシリアライズ |
 | `SaveData.Migration.SaveDataMigrator` | 保存Versionが現行Versionより古い場合のマイグレーション |
-| `SaveData.Definition.SaveDataVersionDefinition` | 現行読込対象Version（MitamaSet / Build / CalculationSnapshotはいずれもVersion 2） |
+| `SaveData.Definition.SaveDataVersionDefinition` | 現行読込対象Version（MitamaSet / Build / CalculationSnapshotはいずれもVersion 3） |
 
 ## 3. 読込対象と基本フロー
 
@@ -68,7 +68,7 @@
 
 ### 4.1 ファイル読込・Version確認・マイグレーション
 
-`SaveDataAccess.LoadBuild` / `LoadMitamaSet`は、いずれも`SaveDataVersionDefinition`の現行Version（Build / MitamaSetともVersion 2）を用いて共通の読込処理を行う。
+`SaveDataAccess.LoadBuild` / `LoadMitamaSet`は、いずれも`SaveDataVersionDefinition`の現行Version（Build / MitamaSetともVersion 3）を用いて共通の読込処理を行う。
 
 1. `JsonDataAccess.ReadText(path, track)`でUTF-8テキストを取得する。
 2. `JsonDataAccess.GetVersion(json)`で`sourceVersion`を取得する。
@@ -78,12 +78,13 @@
 4. `sourceVersion < currentVersion.Version`の場合、`SaveDataMigrator.Migrate(json, currentVersion, sourceVersion)`で移行後JSONを得る。
 5. `JsonDataAccess.Deserialize<SaveDataFile<T>>(json, track)`で`SaveDataFile<T>`を復元し、`file.Data`を返す（`file == null`の場合は`default`）。
 
-`SaveDataMigrator.Migrate`の現行実装で確認できる移行は、`sourceVersion == 1`かつ`targetVersion.Version`未満の間に行う処理のみである。
+現行実装では、Version 1から2、Version 2から3へ順に移行する。
 
-- MitamaSet：ルート内の`SetEffects` / `UniqueEffects`を変換する。
-- Build / CalculationSnapshot：ルート内`MitamaSet`を同様に変換する。
-- 上記変換後、`{ "Version": 2, "Data": <変換後ルート> }`形式へラップする。
-- `sourceVersion`が1以外で未対応の場合は`NotSupportedException`を送出する。
+- **Version 1から2：** MitamaSetではルート内、Build / CalculationSnapshotではルート内`MitamaSet`の`SetEffects` / `UniqueEffects`を旧形式から`Stat`構造へ変換し、`{ "Version": 2, "Data": <変換後ルート> }`形式へラップする。
+- **Version 2から3：** MitamaSetでは`Data.SetEffectMode`、Build / CalculationSnapshotでは`Data.MitamaSet.SetEffectMode`へ`"TwoSet"`を設定し、Versionを3にする。
+- **Version 1から3：** 上記の2段階を連続して実行する。
+- Version 3のJSONに`SetEffectMode`が欠落している場合、または値が未知・不正な場合に、Migrationで`"TwoSet"`を補完することはない。`MitamaSetConverter.ToInputModel()`が正式な保存値`"TwoSet"` / `"SixSet"`以外を`FormatException`として拒否する。
+- 旧Versionを読み込んでもMigration結果を元ファイルへ書き戻さない。読込中の変換と保存処理は別である。
 
 ### 4.2 変換と適用前検証
 
@@ -96,13 +97,16 @@
 
 `SaveDataInputModelValidator.Validate`で確認できる主な条件は以下のとおりである。
 
-- InputModel、各コレクション、UIコントロール配列が不足していないこと。
-- 御魂数・セット効果数・固有効果数がUIスロット数を超えないこと。
-- 各御魂・サブステータス・効果の構造が不正でないこと。
-- 各ステータス値について、型名・値テキスト・ComboBox参照が`null`でないこと。
-- ステータス型名が空文字列でない場合、その型名が対応するComboBoxの`Items`に含まれること。
+- **共通構造：** InputModelと`Mitamas` / `SetEffects` / `UniqueEffects`の各リスト、UIコントロール配列が`null`でないこと、モード値が`TwoSet`または`SixSet`であること、各リスト件数がUIスロット数を超えないことを確認する。
+- **御魂メイン／サブステータス：** `validateMitama`と`validateStatValue`がInputModel要素・型名・値テキスト、および対応するUIコントロールとComboBox参照の`null`を確認する。型名が空文字列でなければ、対応するComboBoxの`Items`に含まれることを検証する。この候補確認はメイン／サブステータスに対するものである。
+- **セット効果：** `getEffectStat`が効果要素、`Stat`、型名、値テキストの構造と`null`を確認する。候補はInputModelの`SetEffectMode`に対応する`MitamaEffectValueDefinition.GetSetEffectCandidates(mode)`から取得し、効果ComboBoxの`Items`は参照しない。6セットでは2・3枠目に選択済み効果があれば拒否する。
+- **固有効果：** 同じく`getEffectStat`が効果要素の構造と`null`を確認する。2セットでは`MitamaEffectValueDefinition.UniqueEffectCandidates`を候補として検証する。6セットでは選択済み効果があれば拒否し、ComboBox候補との比較は行わない。
+
+候補Validationで空の型名は未選択として許可される。6セットの無効枠では空の型名と「該当なし」は選択済み効果として扱わない。各効果の構造検証と候補Validationは、メイン／サブステータスに対する`validateStatValue`とは別の処理である。
 
 上記検証で拒否された場合、`SaveDataLoadFunction.Load()`は例外を送出し、`MainForm`のUI適用処理には進まない。
+
+`SaveDataInputModelValidator`は計算時の`CalculationInputValidator`を呼び出さず、必要御魂装備数を検証しない。したがって未完成の御魂構成でも、読込用の構造・入力値Validationを満たすデータは読込可能である。
 
 ## 5. UI適用と状態退避
 
@@ -111,6 +115,7 @@
 `SaveDataApplyFunction.applyWithRollback`は、UI適用前に以下を退避する。
 
 - `MitamaInputOperator.CreateInputModel()`で取得した現在の御魂入力モデル
+- 上記InputModelに含まれる現在のセット効果モード（モード専用の退避変数はない）
 - `ShikigamiSelectionOperator.GetSelectedShikigami()?.Name`で取得した現在の選択式神名
 - `ShikigamiSelectionOperator.GetSelectedRarity()`で取得した現在のレア度選択状態
 
@@ -125,7 +130,9 @@
 
 `ApplyShikigami`は、式神名が空の場合は何もしない。指定名を現在のフィルタ状態で選択できない場合はレア度を`DisplayText.RARITY_ALL`に変更して再試行し、それでも選択できなければ`InvalidOperationException`を送出する。
 
-`MitamaSetInputModelApplicator.Apply`は、InputModel内の御魂・セット効果・固有効果を順にUIへ反映する。御魂の主ステータス種別が空の場合は選択解除と表示テキストクリアを行い、空でない場合は対応項目を選択する。サブステータスや効果の種別が空の場合は選択解除する。
+`MitamaInputOperator.ApplyInputModel()`は、InputModelの`SetEffectMode`を`SetSetEffectMode()`へ渡した後、戻り値にかかわらず`MitamaSetInputModelApplicator.Apply()`を呼び出す。要求モードが現在のモードと異なる場合に限り、`applySetEffectMode()`がすべてのセット効果・固有効果入力をリセットし、モード別候補を再設定してEnabled状態を更新する。同一モードの場合はRadioButtonの選択状態を整えるだけで、モード切替に伴う候補再設定・効果入力リセット・Enabled状態更新は行わない。
+
+`MitamaSetInputModelApplicator.Apply()`は、どちらの場合もInputModelに存在する御魂、サブステータス、セット効果、固有効果のリスト項目を、対応するUIコントロール数の範囲で順に適用する。リストに含まれない項目までApplicatorが初期化するわけではない。御魂の主ステータス種別が空の場合は選択解除と表示テキストクリアを行い、空でない場合は対応項目を選択する。適用対象となるサブステータスや効果の種別が空の場合は選択解除する。処理対象となる効果入力先が無効状態であれば、そのComboBoxを選択解除して空テキストにする。
 
 `SaveDataApplyFunction`はチェックポイント呼び出し用コールバックを保持するが、`MainForm`の現行初期化ではコールバックを渡していない。したがって通常の読込処理では、チェックポイントに紐づく追加処理は構成されない。
 
@@ -138,7 +145,7 @@ UI適用中に例外が発生すると、`applyWithRollback`はその例外を�
 1. `BeforeRollbackRestore`チェックポイントを呼び出す（設定されている場合）。
 2. 退避していたレア度を`SetSelectedRarity(previousRarity)`で復元する。
 3. 退避していた式神名が空の場合は`ClearShikigamiSelection()`を実行する。空でない場合は`TrySelectShikigami(previousShikigamiName)`を試行し、失敗したら`InvalidOperationException`を送出する。
-4. 退避していたInputModelを`ApplyInputModel(previousInputModel)`で復元する。
+4. 退避していたInputModelを`ApplyInputModel(previousInputModel)`で復元する。モードもInputModelに含まれるため、同じ適用経路で復元される。
 
 ### 6.2 ロールバック結果の扱い
 
@@ -190,6 +197,7 @@ UI適用中に例外が発生すると、`applyWithRollback`はその例外を�
 - `setOperationState`は状態変更時に`updateSaveButtonEnabled("OperationState")`を実行し、状態変更ログを記録する。
 - `SaveDataButtonFunction.Update()`は、`IDLE`でない場合に読込・保存ボタンを無効化する。`IDLE`の場合は読込ボタンを有効化し、入力検証結果に応じて保存ボタンを制御する。
 - 読込中にUIイベント経由で発生するDirty化は、`CalculationResultFunction`の抑止条件（`LOADING`または`CLEARING`）により抑止される。`MitamaInputFunction`は読込中判定として`LOADING`状態を参照する。
+- モード適用で発生するRadioButton・効果ComboBoxのイベントも読込中のDirty化抑止対象となる。読込成功後はMainFormが`IDLE`へ戻してから明示的にDirty化する。
 
 ### 8.2 処理結果の到達可能性
 
@@ -202,9 +210,12 @@ UI適用中に例外が発生すると、`applyWithRollback`はその例外を�
 | 読込失敗（UI適用中・ロールバック失敗） | UI適用中の例外に加え、復元処理でも例外が発生 | `SaveDataRollbackException`として失敗分岐へ進み、計算結果を`Invalidate()`する |
 | 読込失敗（UI適用正常終了後） | `Apply()`が例外なく完了した後、`IDLE`復帰後のDirty化または完了ログ出力などで例外 | ロールバックは実行されない。`SaveDataRollbackException`以外の失敗分岐へ進み、計算結果の`Invalidate()`は行わない。例外発生位置によりDirty化が実行済みの場合がある（例: 完了ログ出力中の例外）。UIは適用後の状態となっている可能性がある |
 
+UI適用前のモード変換・候補Validationで拒否された場合は`SaveDataApplyFunction.Apply()`に到達せず、UI適用もRollbackも開始しない。UI適用中に失敗した場合だけRollbackを試みる。Rollbackが失敗した場合はUI入力が完全復元された保証はなく、適用完了後に発生した失敗ではRollbackしない。
+
 ## 9. 関連資料
 
 - [SaveData読込シーケンス図](../../Diagram/SaveData/load_sequence.wsd)
+- [セット効果モード仕様](../Mitama/SetEffectMode.md)
 - [計算結果ライフサイクル仕様](../Calculation/CalculationResultLifecycle.md)
 - [ログイベント定義](../Logger/LogEventDefinition.md)
 - [Logger仕様](../Logger/LoggerSpecification.md)

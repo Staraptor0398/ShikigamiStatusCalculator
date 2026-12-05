@@ -24,12 +24,12 @@
 | `Gui.Function.CalculationResultFunction` | `LastCalculationResult`保持、`CanSaveCalculationSnapshot()`判定、Dirty/Clean状態管理。CalculationSnapshot保存可否の一部条件を提供する |
 | `Gui.Operator.MitamaInputOperator` | `CreateInputModel()`による現在の御魂入力モデル生成 |
 | `Gui.Operator.ShikigamiSelectionOperator` | 選択中式神名・選択中式神情報の取得。保存可能レベル判定とBuild/Snapshot保存時の式神名参照に使用される |
-| `Gui.Converter.MitamaSetConverter` | `MitamaSetInputModel`から`MitamaSetSaveData` / `MitamaSetDto`相当データへの変換（保存では`ToSaveData(MitamaSetInputModel)`を使用） |
+| `Gui.Converter.MitamaSetConverter` | `MitamaSetInputModel`から`MitamaSetSaveData` / `MitamaSetDto`相当データへの変換。通常のSaveData保存では`ToSaveData(MitamaSetInputModel)`を使用し、モードを文字列へ変換する |
 | `Gui.Converter.StatusConverter` | `StatusDto`から`StatusSaveData`への変換（CalculationSnapshotの`MitamaStatus`/`FinalStatus`生成に使用） |
 | `SaveData.Access.SaveDataAccess` | 種別別の`SaveDataFile<T>`生成（`Version` + `Data`）と`JsonDataAccess.Save()`呼び出し |
 | `SaveData.Access.JsonDataAccess` | `JsonSerializer.Write()`結果のUTF-8（BOMなし）ファイル書き込み |
 | `SaveData.Serialization.JsonSerializer` | オブジェクトからJSON文字列を生成。ネスト上限や数値/文字列制約違反時は例外を送出し得る |
-| `SaveData.Definition.SaveDataVersionDefinition` | 種別別の現行保存Version（MitamaSet / Build / CalculationSnapshotはいずれもVersion 2） |
+| `SaveData.Definition.SaveDataVersionDefinition` | 種別別の現行保存Version（MitamaSet / Build / CalculationSnapshotはいずれもVersion 3） |
 | `SaveData.Model.File.SaveDataFile<T>` | 保存ファイルのルート構造。`Version`と`Data`を保持する |
 | `SaveData.Model.*` | `BuildSaveData`、`MitamaSetSaveData`、`CalculationSnapshotSaveData`など保存データ本体 |
 
@@ -210,6 +210,22 @@
 
 CalculationSnapshot保存可否は保持計算結果とDirty状態に依存する。Dirty状態や保持結果の破棄/置換条件、詳細表示可否との関係は[計算結果ライフサイクル仕様](../Calculation/CalculationResultLifecycle.md)に従う。`CanSaveCalculationSnapshot()`が`true`であることは、保存時点で保持結果が存在しDirtyでないことを示すが、計算結果そのものの正当性や現在入力との一致を本書で追加に保証するものではない。
 
+### 7.4 セット効果モード
+
+通常の保存経路では`MitamaInputOperator.CreateInputModel()`が現在のモードを含む`MitamaSetInputModel`を生成し、`MitamaSetConverter.ToSaveData(inputModel)`が`SetEffectMode`をSaveDataの文字列へ変換する。`MitamaSetConverter.ToSaveData(MitamaSetDto)`という別オーバーロードはモードを受け取らず、通常のSaveData保存経路では使用しない。
+
+| 保存種別 | モードのJSON格納位置 |
+|---|---|
+| MitamaSet | `Data.SetEffectMode` |
+| Build | `Data.MitamaSet.SetEffectMode` |
+| CalculationSnapshot | `Data.MitamaSet.SetEffectMode` |
+
+正式な保存値は`"TwoSet"`と`"SixSet"`である。ScenarioRunnerコマンド引数の`2` / `6`はSaveData値ではない。
+
+6セットモードでもセット効果リスト3枠、固有効果リスト6枠は削減しない。無効なセット効果2・3枠目と固有効果1～6枠は、通常のInputModel生成で`Type=""`、`Value=0`として保存される。
+
+候補値とUI上のモード動作は[セット効果モード仕様](../Mitama/SetEffectMode.md)、Version 3へのMigrationと読込時の扱いは[SaveData読込・UI適用・ロールバック仕様](./SaveDataLoadAndRollback.md)を参照する。
+
 ## 8. JSON保存
 
 ### 8.1 `SaveDataAccess`による`SaveDataFile<T>`生成
@@ -218,9 +234,9 @@ CalculationSnapshot保存可否は保持計算結果とDirty状態に依存す�
 
 | 保存メソッド | データ型 | Version定義 | Version値 |
 |---|---|---|---|
-| `SaveMitamaSet(path, data)` | `MitamaSetSaveData` | `SaveDataVersionDefinition.MitamaSet` | 2 |
-| `SaveBuild(path, data)` | `BuildSaveData` | `SaveDataVersionDefinition.Build` | 2 |
-| `SaveSnapshot(path, data)` | `CalculationSnapshotSaveData` | `SaveDataVersionDefinition.CalculationSnapshot` | 2 |
+| `SaveMitamaSet(path, data)` | `MitamaSetSaveData` | `SaveDataVersionDefinition.MitamaSet` | 3 |
+| `SaveBuild(path, data)` | `BuildSaveData` | `SaveDataVersionDefinition.Build` | 3 |
+| `SaveSnapshot(path, data)` | `CalculationSnapshotSaveData` | `SaveDataVersionDefinition.CalculationSnapshot` | 3 |
 
 生成されるファイル構造は`SaveData.Model.File.SaveDataFile<T>`であり、`Version`（`int`）と`Data`（種別ごとの保存データ）を保持する。`SaveDataAccess`はこのオブジェクトを`JsonDataAccess.Save(path, file)`へ渡す。
 
