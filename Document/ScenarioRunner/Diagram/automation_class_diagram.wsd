@@ -6,6 +6,7 @@ title ShikigamiApp Scenario Runner - Automation Class Diagram
 skinparam classAttributeIconSize 0
 skinparam packageStyle rectangle
 skinparam linetype ortho
+scale 0.95
 hide empty members
 
 top to bottom direction
@@ -37,6 +38,7 @@ package "Automation" {
         class WindowOperator
         class ButtonOperator
         class ComboBoxOperator
+        class RadioButtonOperator
         class TextBoxOperator
         class DataGridViewOperator
         class FileDialogOperator
@@ -44,6 +46,7 @@ package "Automation" {
         package "Feature" {
             class GuiOperator
             class InputOperator
+            class InputStateOperator
             class DialogOperator
 
             class ShikigamiOperator
@@ -130,6 +133,12 @@ WindowFrameInfo *-- WindowBounds
 WindowFrameInfo *-- WindowFrameInsets
 
 WindowFrameHelper ..> WindowFrameInfo
+
+' ========================================
+' Input state / set effect mode
+' ========================================
+InputOperator ..> RadioButtonOperator : uses
+InputStateOperator ..> InputOperator : GetSetEffectMode(elementMap)
 
 ' ========================================
 ' Notes

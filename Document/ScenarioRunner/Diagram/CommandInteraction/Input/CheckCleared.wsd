@@ -6,20 +6,90 @@ skinparam responseMessageBelowArrow true
 participant "ScenarioCommandExecutor" as EX
 participant "InputOperator" as O
 participant "GuiOperator" as GO
+participant "AutomationElementMap" as MAP
 participant "ComboBoxOperator" as CO
 participant "TextBoxOperator" as TO
 
 EX -> O : CheckCleared(session)
 activate O
 O -> GO : GetMainElementMap(session)
-loop SHIKIGAMI, main/sub stat, set and unique ComboBoxes
-O -> CO : GetValue(element)
-O -> O : 値が空であることを確認
+GO --> O : elementMap
+O -> O : GetSetEffectMode(elementMap)
+O --> O : mode
+alt mode != "2"
+  O --> EX : 例外（クリア後のモード不一致）
+else mode == "2"
+  O -> MAP : Get(SHIKIGAMI, ComboBox)
+  MAP --> O : element
+  O -> CO : GetValue(element)
+  CO --> O : value
+  O -> O : string.IsNullOrWhiteSpace(value)を確認
+  O -> MAP : Get(BASE_STATS)
+  MAP --> O : element
+  O -> TO : GetText(element)
+  TO --> O : text
+  O -> O : string.IsNullOrWhiteSpace(text)を確認
+  loop 御魂6枠
+    O -> MAP : Get(MainStat, ComboBox)
+    MAP --> O : element
+    O -> CO : GetValue(element)
+    CO --> O : value
+    O -> O : string.IsNullOrWhiteSpace(value)を確認
+    O -> MAP : Get(MainStatValue)
+    MAP --> O : element
+    O -> TO : GetText(element)
+    TO --> O : text
+    O -> O : string.IsNullOrWhiteSpace(text)を確認
+    loop サブステータス4枠
+      O -> MAP : Get(SubStat, ComboBox)
+      MAP --> O : element
+      O -> CO : GetValue(element)
+      CO --> O : value
+      O -> O : string.IsNullOrWhiteSpace(value)を確認
+      O -> MAP : Get(SubStatValue)
+      MAP --> O : element
+      O -> TO : GetText(element)
+      TO --> O : text
+      O -> O : string.IsNullOrWhiteSpace(text)を確認
+    end
+  end
+  loop セット効果3枠
+    O -> MAP : Get(SetEffect, ComboBox)
+    MAP --> O : element
+    O -> CO : GetValue(element)
+    CO --> O : value
+    O -> O : string.IsNullOrWhiteSpace(value)を確認
+  end
+  loop 固有効果6枠
+    O -> MAP : Get(UniqueEffect, ComboBox)
+    MAP --> O : element
+    O -> CO : GetValue(element)
+    CO --> O : value
+    O -> O : string.IsNullOrWhiteSpace(value)を確認
+  end
+  O -> MAP : Get(MITAMA_ONLY)
+  MAP --> O : element
+  O -> TO : GetText(element)
+  TO --> O : text
+  O -> O : string.IsNullOrWhiteSpace(text)を確認
+  O -> MAP : Get(FINAL_STATS)
+  MAP --> O : element
+  O -> TO : GetText(element)
+  TO --> O : text
+  O -> O : string.IsNullOrWhiteSpace(text)を確認
+  O --> EX : 全確認完了
 end
-loop BASE_STATS, main/sub values, MITAMA_ONLY, FINAL_STATS
-O -> TO : GetText(element)
-O -> O : テキストが空であることを確認
-end
-O --> EX : 処理完了（失敗時は例外）
 deactivate O
+note over O,MAP
+  SetEffectModeは最初に検証する。
+  GetSetEffectModeの内部はCheckSetEffectMode.wsdを参照し、
+  同じelementMapを再利用する。
+  モード不一致・各入力値の確認失敗は例外となり、
+  その後の確認処理へ進まない。
+  ComboBoxOperator.GetValue / TextBoxOperator.GetTextは値を返し、
+  InputOperatorがstring.IsNullOrWhiteSpaceで判定する。
+  null・空文字列・空白文字列はクリア済み、その他は例外。
+  本コマンドは状態確認のみ。モード変更、入力クリア、
+  ComboBoxのEnabled状態確認は行わない。
+end note
 @enduml

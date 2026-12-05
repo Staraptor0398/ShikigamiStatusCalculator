@@ -3,12 +3,14 @@ title CHECK INPUT UNCHANGED - コマンド相互作用図
 skinparam responseMessageBelowArrow true
 ' Source: ScenarioRunner.Engine/Execution/ScenarioCommandExecutor.cs
 ' Source: ScenarioRunner.Engine/Automation/Operator/Feature/InputStateOperator.cs
+' Source: ScenarioRunner.Engine/Automation/Operator/Feature/InputOperator.cs
 ' Source: ScenarioRunner.Engine/Execution/ScenarioExecutionContext.cs
 participant "ScenarioCommandExecutor" as EX
 participant "InputStateOperator" as O
 participant "GuiOperator" as GO
 participant "AutomationElementMap" as MAP
 participant "ComboBoxOperator" as CO
+participant "InputOperator" as IO
 participant "TextBoxOperator" as TO
 participant "ScenarioExecutionContext" as CTX
 
@@ -20,38 +22,74 @@ alt captured == null
   O --> EX : 例外（未CAPTURE）
 else captured が存在
   O -> O : readInputState(context.GuiSession)
-  activate O
   O -> GO : GetMainElementMap(session)
   GO --> O : elementMap
-  loop ComboBox対象（式神・メイン／サブ種別・効果）
+  O -> MAP : Get(式神選択, ComboBox)
+  MAP --> O : element
+  O -> CO : GetValue(element)
+  CO --> O : value
+  O -> O : nullなら例外／値をactualへ追加
+  loop 御魂6枠
     O -> MAP : Get(automationId, ComboBox)
     MAP --> O : element
     O -> CO : GetValue(element)
     CO --> O : value
-    O -> O : nullなら例外／actualへ追加
-  end
-  loop TextBox対象（メイン／サブ値）
-    O -> MAP : Get(automationId)
+    O -> O : nullなら例外／値をactualへ追加
+    O -> MAP : Get(automationId, TextBox)
     MAP --> O : element
     O -> TO : GetText(element)
     TO --> O : value
-    O -> O : nullなら例外／actualへ追加
-  end
-  O -> O : actual.Count == 70 を確認
-  O --> O : actual
-  deactivate O
-  loop captured の各70項目
-    O -> O : actual.TryGetValue(key, out value)
-    O -> O : StringComparison.Ordinal で比較
-    alt 項目なし／不一致
-      O --> EX : 例外（対象・期待値・実際値）
+    O -> O : nullなら例外／値をactualへ追加
+    loop サブステータス4枠
+      O -> MAP : Get(automationId, ComboBox)
+      MAP --> O : element
+      O -> CO : GetValue(element)
+      CO --> O : value
+      O -> O : nullなら例外／値をactualへ追加
+      O -> MAP : Get(automationId, TextBox)
+      MAP --> O : element
+      O -> TO : GetText(element)
+      TO --> O : value
+      O -> O : nullなら例外／値をactualへ追加
     end
+  end
+  loop セット効果3枠
+    O -> MAP : Get(automationId, ComboBox)
+    MAP --> O : element
+    O -> CO : GetValue(element)
+    CO --> O : value
+    O -> O : nullなら例外／値をactualへ追加
+  end
+  loop 固有効果6枠
+    O -> MAP : Get(automationId, ComboBox)
+    MAP --> O : element
+    O -> CO : GetValue(element)
+    CO --> O : value
+    O -> O : nullなら例外／値をactualへ追加
+  end
+  O -> IO : GetSetEffectMode(elementMap)
+  IO --> O : "2" または "6"
+  O -> O : actual.Add(SET_EFFECT_MODE, mode)
+  O -> O : actual.Count == 71 を確認
+  O --> O : actual
+  loop captured の71項目
+    O -> O : actual.TryGetValue(key, out value)
+    O -> O : StringComparison.Ordinalで比較
   end
   O --> EX : すべて一致 → 処理完了
 end
 note over O,CTX
+  現在状態は既存70項目とSetEffectModeの計71項目。
+  SetEffectModeの取得ではreadInputStateが取得済みの
+  AutomationElementMapを再利用する（再取得しない）。
+  共通処理の内部はCheckSetEffectMode.wsdを参照。
+  保持済み71項目と現在値をOrdinalで完全一致比較する。
+  モードのみの差、空文字と「該当なし」の差も不一致。
+  例外経路：項目欠落時は対象キーのみを含む例外、
+  値不一致時は対象キー・期待値・実際値を含む例外を送出する。
+  どちらも比較ループを中断してExecutorへ伝播し、
+  全71項目一致時のみの正常終了へ進まない。
   CHECKはCapturedInputStateを更新しない。
-  空文字は有効な入力状態として完全一致比較する。
 end note
 deactivate O
 @enduml

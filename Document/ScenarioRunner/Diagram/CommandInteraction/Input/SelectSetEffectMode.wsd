@@ -1,0 +1,79 @@
+@startuml
+title SEL SET EFFECT MODE - コマンド相互作用図
+skinparam responseMessageBelowArrow true
+' Source: ScenarioRunner.Engine/Execution/ScenarioCommandExecutor.cs
+' Source: ScenarioRunner.Engine/Automation/Operator/Feature/InputOperator.cs
+' Source: ScenarioRunner.Engine/Automation/Operator/Feature/GuiOperator.cs
+' Source: ScenarioRunner.Engine/Automation/AutomationElementMap.cs
+' Source: ScenarioRunner.Engine/Automation/Operator/RadioButtonOperator.cs
+' Source: ScenarioRunner.Engine/Automation/Definition/AutomationIds.cs
+' Source: Gui/Operator/MitamaInputOperator.cs
+' Source: Gui/Function/MitamaInputFunction.cs
+participant "ScenarioCommandExecutor" as EX
+participant "InputOperator" as IO
+participant "GuiOperator" as GO
+participant "AutomationElementMap" as MAP
+participant "RadioButtonOperator" as RO
+participant "FlaUI RadioButton / SelectionItemPattern" as UIA
+participant "Gui set-effect mode handling (conceptual)" as GUI
+
+EX -> IO : SelectSetEffectMode(session, mode)
+activate IO
+alt 不正なmode
+  IO --> EX : 例外（Unknown set effect mode）
+else mode == "2" または "6"
+  alt mode == "2"
+    IO -> IO : automationId = TWO_SET_EFFECT_MODE
+  else mode == "6"
+    IO -> IO : automationId = SIX_SET_EFFECT_MODE
+  end
+  note over IO
+    modeの検証・AutomationId決定後に要素マップを取得する。
+    SelectSetEffectModeはGetSetEffectModeを呼び出さない。
+  end note
+  IO -> GO : GetMainElementMap(session)
+  GO --> IO : elementMap
+  IO -> MAP : Get(automationId, RadioButton)
+  MAP --> IO : element
+  IO -> RO : Select(element)
+  activate RO
+  RO -> RO : null確認・ControlType確認・RadioButtonへ変換
+  RO -> UIA : IsEnabledを確認
+  UIA --> RO : enabled
+  RO -> UIA : SelectionItemPattern対応を確認
+  UIA --> RO : supported
+  RO -> UIA : IsCheckedを取得
+  alt 選択済み
+    UIA --> RO : true
+    RO --> IO : Select正常終了（選択操作なし）
+  else 未選択
+    UIA --> RO : false
+    RO -> UIA : IsChecked = true
+    UIA --> RO : 設定完了
+    UIA -> GUI : CheckedChanged（checked=true）イベント
+    GUI -> GUI : 選択モードに応じて入力UIへ適用
+    RO --> IO : Select正常終了
+  end
+  deactivate RO
+  IO --> EX : 処理完了
+end
+deactivate IO
+note over RO,UIA
+  型確認・Enabled確認・SelectionItemPattern確認は
+  ScenarioRunnerのRadioButtonOperatorが行う。
+  null要素・型不一致・要素探索失敗・無効・Pattern非対応では
+  RadioButtonOperator.Selectが例外を送出する。
+  例外はInputOperator.SelectSetEffectModeを中断して
+  ScenarioCommandExecutorへ伝播し、正常終了メッセージへ進まない。
+  不正なmodeもInputOperator内で例外となり、同様に中断する。
+  以下のSelect正常終了とコマンド処理完了は、
+  ここまでの検査・処理が例外なく完了した場合のみ到達する。
+  最後のIsChecked設定の選択実行はFlaUIに委譲する。
+  ScenarioRunnerは選択後に両RadioButtonを再読取して
+  期待モードを確認しない。確認はCHECKコマンドの責務。
+  GUI参加者はCheckedChangedを受けたGui内部のモード適用を
+  抽象化したもので、ScenarioRunnerからGui内部の
+  Function/Operatorを直接呼び出す関係ではない。
+  選択済みの分岐では選択変更イベントは発生しない。
+end note
+@enduml

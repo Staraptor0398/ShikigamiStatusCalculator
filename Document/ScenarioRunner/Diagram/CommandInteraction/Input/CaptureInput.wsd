@@ -3,43 +3,86 @@ title CAPTURE INPUT - コマンド相互作用図
 skinparam responseMessageBelowArrow true
 ' Source: ScenarioRunner.Engine/Execution/ScenarioCommandExecutor.cs
 ' Source: ScenarioRunner.Engine/Automation/Operator/Feature/InputStateOperator.cs
+' Source: ScenarioRunner.Engine/Automation/Operator/Feature/InputOperator.cs
 ' Source: ScenarioRunner.Engine/Execution/ScenarioExecutionContext.cs
 participant "ScenarioCommandExecutor" as EX
 participant "InputStateOperator" as O
 participant "GuiOperator" as GO
 participant "AutomationElementMap" as MAP
 participant "ComboBoxOperator" as CO
+participant "InputOperator" as IO
 participant "TextBoxOperator" as TO
 participant "ScenarioExecutionContext" as CTX
 
 EX -> O : Capture(context)
 activate O
 O -> O : readInputState(context.GuiSession)
-activate O
 O -> GO : GetMainElementMap(session)
 GO --> O : elementMap
-loop 式神選択・御魂のメイン／サブ種別・効果（ComboBox）
+O -> MAP : Get(式神選択, ComboBox)
+MAP --> O : element
+O -> CO : GetValue(element)
+CO --> O : value
+O -> O : nullなら例外／値をsnapshotへ追加
+loop 御魂6枠
+  O -> MAP : Get(automationId, ComboBox)
+  MAP --> O : element
+  O -> CO : GetValue(element)
+  CO --> O : value
+  O -> O : nullなら例外／値をsnapshotへ追加
+  O -> MAP : Get(automationId)
+  MAP --> O : element
+  O -> TO : GetText(element)
+  TO --> O : value
+  O -> O : nullなら例外／値をsnapshotへ追加
+  loop サブステータス4枠
+    O -> MAP : Get(automationId, ComboBox)
+    MAP --> O : element
+    O -> CO : GetValue(element)
+    CO --> O : value
+    O -> O : nullなら例外／値をsnapshotへ追加
+    O -> MAP : Get(automationId)
+    MAP --> O : element
+    O -> TO : GetText(element)
+    TO --> O : value
+    O -> O : nullなら例外／値をsnapshotへ追加
+  end
+end
+loop セット効果3枠
   O -> MAP : Get(automationId, ComboBox)
   MAP --> O : element
   O -> CO : GetValue(element)
   CO --> O : value
   O -> O : nullなら例外／値をsnapshotへ追加
 end
-loop 御魂のメイン／サブ値（TextBox）
-  O -> MAP : Get(automationId)
+loop 固有効果6枠
+  O -> MAP : Get(automationId, ComboBox)
   MAP --> O : element
-  O -> TO : GetText(element)
-  TO --> O : value
+  O -> CO : GetValue(element)
+  CO --> O : value
   O -> O : nullなら例外／値をsnapshotへ追加
 end
-O -> O : snapshot.Count == 70 を確認
-O --> O : snapshot（全項目の取得成功）
-deactivate O
+O -> IO : GetSetEffectMode(elementMap)
+IO --> O : "2" または "6"
+O -> O : snapshot.Add(SET_EFFECT_MODE, mode)
+O -> O : snapshot.Count == 71 を確認
+O --> O : snapshot（全71項目の取得成功）
 O -> CTX : CapturedInputState = snapshot
 note right of CTX
-  全項目の取得成功後にのみ上書きする。
-  読取失敗・件数不一致時は以前の保持値を維持。
+  ComboBox/TextBoxの既存70項目に、
+  SetEffectModeを論理項目として追加する。
+  SET_EFFECT_MODE = "SetEffectMode"。
+  RadioButton2個は個別項目として保存しない。
+  全71項目の取得成功後にのみ上書きする。
+  読取・モード判定・件数確認の失敗時は
+  例外で中断し、以前の保持値を維持する。
 end note
 O --> EX : 処理完了（失敗時は例外）
 deactivate O
+note over IO,MAP
+  GetSetEffectModeの内部処理は
+  CheckSetEffectMode.wsdを参照。
+  取得済みelementMapを再利用し、
+  追加のGetMainElementMapは呼び出さない。
+end note
 @enduml

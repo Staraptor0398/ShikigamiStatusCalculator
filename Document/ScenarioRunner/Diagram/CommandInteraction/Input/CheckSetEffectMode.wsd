@@ -1,0 +1,56 @@
+@startuml
+title CHECK SET EFFECT MODE - コマンド相互作用図
+skinparam responseMessageBelowArrow true
+' Source: ScenarioRunner.Engine/Execution/ScenarioCommandExecutor.cs
+' Source: ScenarioRunner.Engine/Automation/Operator/Feature/InputOperator.cs
+' Source: ScenarioRunner.Engine/Automation/Operator/Feature/GuiOperator.cs
+' Source: ScenarioRunner.Engine/Automation/AutomationElementMap.cs
+' Source: ScenarioRunner.Engine/Automation/Operator/RadioButtonOperator.cs
+' Source: ScenarioRunner.Engine/Automation/Definition/AutomationIds.cs
+participant "ScenarioCommandExecutor" as EX
+participant "InputOperator" as IO
+participant "GuiOperator" as GO
+participant "AutomationElementMap" as MAP
+participant "RadioButtonOperator" as RO
+
+EX -> IO : CheckSetEffectMode(session, expectedMode)
+activate IO
+IO -> GO : GetMainElementMap(session)
+GO --> IO : elementMap
+IO -> IO : GetSetEffectMode(elementMap)
+IO -> MAP : Get(TWO_SET_EFFECT_MODE, RadioButton)
+MAP --> IO : twoSetElement
+IO -> MAP : Get(SIX_SET_EFFECT_MODE, RadioButton)
+MAP --> IO : sixSetElement
+IO -> RO : IsChecked(twoSetElement)
+RO -> RO : null/ControlType確認・RadioButtonへ変換
+RO -> RO : SelectionItemPattern対応を確認
+RO --> IO : isTwoSetChecked
+IO -> RO : IsChecked(sixSetElement)
+RO -> RO : null/ControlType確認・RadioButtonへ変換
+RO -> RO : SelectionItemPattern対応を確認
+RO --> IO : isSixSetChecked
+alt 両方の状態が同じ（両方選択／両方未選択）
+  IO --> EX : 例外（モードを一意に判定できない）
+else 一方のみ選択
+  alt isTwoSetChecked == true
+    IO --> IO : actualMode = "2"
+  else isSixSetChecked == true
+    IO --> IO : actualMode = "6"
+  end
+  IO --> IO : GetSetEffectModeからactualModeを返す
+  IO -> IO : expectedModeとactualModeをOrdinal比較
+  alt 不一致
+    IO --> EX : 例外（Set effect mode mismatch）
+  else 一致
+    IO --> EX : 正常終了
+  end
+end
+deactivate IO
+note over IO,RO
+  IsCheckedはSelectionItemPattern対応を確認するが、
+  Enabled状態は確認しない。
+  本コマンドは状態を読むだけで選択状態を変更しない。
+  読取・判定・比較の例外後に正常終了経路へ進まない。
+end note
+@enduml
