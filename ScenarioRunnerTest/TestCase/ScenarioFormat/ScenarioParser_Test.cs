@@ -6,6 +6,71 @@ namespace ScenarioRunnerTest.TestCase.ScenarioFormat
 	public class ScenarioParser_Test
 	{
 		[TestMethod]
+		public void Parse_SetEffectModeCommands()
+		{
+			var parser = new ScenarioParser();
+			Scenario actual = parser.Parse("Test.scenario", new[]
+			{
+				"START",
+				"OPEN GUI",
+				"SEL SET EFFECT MODE 2",
+				"SEL SET EFFECT MODE 6",
+				"CHECK SET EFFECT MODE 2",
+				"CHECK SET EFFECT MODE 6",
+				"CLOSE GUI",
+				"END"
+			});
+
+			Assert.HasCount(6, actual.Steps);
+
+			ScenarioCommandType[] expectedTypes =
+			{
+				ScenarioCommandType.SELECT_SET_EFFECT_MODE,
+				ScenarioCommandType.SELECT_SET_EFFECT_MODE,
+				ScenarioCommandType.CHECK_SET_EFFECT_MODE,
+				ScenarioCommandType.CHECK_SET_EFFECT_MODE
+			};
+			string[] expectedModes = { "2", "6", "2", "6" };
+			string[] expectedRawText =
+			{
+				"SEL SET EFFECT MODE 2",
+				"SEL SET EFFECT MODE 6",
+				"CHECK SET EFFECT MODE 2",
+				"CHECK SET EFFECT MODE 6"
+			};
+
+			for (int i = 0; i < expectedTypes.Length; i++)
+			{
+				ScenarioStep step = actual.Steps[i + 1];
+
+				Assert.AreEqual(expectedTypes[i], step.CommandType);
+				Assert.HasCount(1, step.Arguments);
+				Assert.AreEqual(expectedModes[i], step.Arguments[0]);
+				Assert.AreEqual(i + 3, step.LineNumber);
+				Assert.AreEqual(expectedRawText[i], step.RawText);
+			}
+		}
+
+		[TestMethod]
+		[DataRow("sel SET EFFECT MODE 2")]
+		[DataRow("SEL set EFFECT MODE 2")]
+		[DataRow("check SET EFFECT MODE 2")]
+		[DataRow("CHECK SET Effect MODE 2")]
+		[DataRow("SEL SET EFFECT MOD 2")]
+		[DataRow("CHECK SET EFFECT MOD 2")]
+		[DataRow("\"SEL\" SET EFFECT MODE 2")]
+		[DataRow("\"CHECK\" SET EFFECT MODE 2")]
+		[DataRow("CHECK SET \"EFFECT\" MODE 2")]
+		[DataRow("SEL SET EFFECT MODE \"2\"")]
+		[DataRow("CHECK SET EFFECT MODE \"6\"")]
+		[DataRow("SEL SET EFFECT MODE \"2")]
+		[DataRow("CHECK SET EFFECT MODE \"6")]
+		public void Parse_SetEffectModeInvalidCommands(string command)
+		{
+			assertParseFails(command);
+		}
+
+		[TestMethod]
 		public void Parse_DialogDecisionCommands()
 		{
 			var parser = new ScenarioParser();
@@ -422,6 +487,25 @@ namespace ScenarioRunnerTest.TestCase.ScenarioFormat
 			catch (FormatException ex)
 			{
 				Assert.AreEqual($"String argument must be enclosed in double quotes at line 2: {command}", ex.Message);
+			}
+		}
+
+		private void assertParseFails(string command)
+		{
+			var parser = new ScenarioParser();
+
+			try
+			{
+				parser.Parse("Test.scenario", new[]
+				{
+					"START",
+					command,
+					"END"
+				});
+				Assert.Fail("FormatException was not thrown.");
+			}
+			catch (FormatException)
+			{
 			}
 		}
 	}

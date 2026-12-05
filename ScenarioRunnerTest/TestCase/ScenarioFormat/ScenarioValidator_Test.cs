@@ -7,6 +7,136 @@ namespace ScenarioRunnerTest.TestCase.ScenarioFormat
 	public class ScenarioValidator_Test
 	{
 		[TestMethod]
+		[DataRow(ScenarioCommandType.SELECT_SET_EFFECT_MODE, "SEL SET EFFECT MODE", "2")]
+		[DataRow(ScenarioCommandType.SELECT_SET_EFFECT_MODE, "SEL SET EFFECT MODE", "6")]
+		[DataRow(ScenarioCommandType.CHECK_SET_EFFECT_MODE, "CHECK SET EFFECT MODE", "2")]
+		[DataRow(ScenarioCommandType.CHECK_SET_EFFECT_MODE, "CHECK SET EFFECT MODE", "6")]
+		public void Validate_SetEffectModeValidArguments(ScenarioCommandType type, string command, string mode)
+		{
+			var validator = new ScenarioValidator();
+
+			validator.Validate(new Scenario("Test.scenario", 1, 3, new[]
+			{
+				new ScenarioStep(2, type, new[] { mode }, command + " " + mode)
+			}));
+		}
+
+		[TestMethod]
+		[DataRow(ScenarioCommandType.SELECT_SET_EFFECT_MODE, "SEL SET EFFECT MODE")]
+		[DataRow(ScenarioCommandType.CHECK_SET_EFFECT_MODE, "CHECK SET EFFECT MODE")]
+		public void Validate_SetEffectModeInvalidArguments(ScenarioCommandType type, string command)
+		{
+			var validator = new ScenarioValidator();
+			string[] invalidValues =
+			{
+				"",
+				"0",
+				"1",
+				"3",
+				"4",
+				"5",
+				"7",
+				"-2",
+				"02",
+				"06",
+				"+2",
+				"2.0",
+				"ABC",
+				"TwoSet",
+				"SixSet"
+			};
+
+			var invalidArguments = new List<string[]>
+			{
+				Array.Empty<string>(),
+				new[] { "2", "EXTRA" }
+			};
+			invalidArguments.AddRange(invalidValues.Select(value => new[] { value }));
+
+			foreach (string[] arguments in invalidArguments)
+			{
+				string rawText = command;
+				foreach (string argument in arguments)
+				{
+					rawText += " " + (string.IsNullOrEmpty(argument) ? "\"\"" : argument);
+				}
+
+				try
+				{
+					validator.Validate(new Scenario("Test.scenario", 1, 3, new[]
+					{
+						new ScenarioStep(2, type, arguments, rawText)
+					}));
+					Assert.Fail($"ScenarioValidationException was not thrown: {rawText}");
+				}
+				catch (ScenarioValidationException ex)
+				{
+					Assert.Contains("line 2", ex.Message);
+					Assert.Contains(rawText, ex.Message);
+				}
+			}
+		}
+
+		[TestMethod]
+		public void Validate_SetEffectModeAllowsUnavailableMitamaSlots()
+		{
+			var parser = new ScenarioParser();
+			Scenario scenario = parser.Parse("Test.scenario", new[]
+			{
+				"START",
+				"OPEN GUI",
+				"SEL SET EFFECT MODE 6",
+				"EQUIP MITAMA SET 2 \"追加攻撃力\"",
+				"EQUIP MITAMA SET 3 \"追加攻撃力\"",
+				"EQUIP MITAMA UNIQUE 1 \"追加攻撃力\"",
+				"CLOSE GUI",
+				"END"
+			});
+
+			new ScenarioValidator().Validate(scenario);
+		}
+
+		[TestMethod]
+		public void Validate_SetEffectModeVersion212Example()
+		{
+			var parser = new ScenarioParser();
+			Scenario scenario = parser.Parse("Test.scenario", new[]
+			{
+				"# セット効果モードの選択と",
+				"# CLEAR後の初期状態への復帰を確認する。",
+				"START",
+				"OPEN GUI",
+				"# 起動直後は2セット効果",
+				"CHECK SET EFFECT MODE 2",
+				"# 6セット効果へ切り替える",
+				"SEL SET EFFECT MODE 6",
+				"CHECK SET EFFECT MODE 6",
+				"# 6セット効果の素早さを選択する",
+				"EQUIP MITAMA SET 1 \"素早さ\"",
+				"# 2セット効果へ切り替える",
+				"SEL SET EFFECT MODE 2",
+				"CHECK SET EFFECT MODE 2",
+				"# 再度6セット効果を選択する",
+				"SEL SET EFFECT MODE 6",
+				"CHECK SET EFFECT MODE 6",
+				"# 現在の入力状態を取得する",
+				"CAPTURE INPUT",
+				"# CLEARをキャンセルする",
+				"OPEN CLEAR DIALOG",
+				"CANCEL DIALOG",
+				"CHECK INPUT UNCHANGED",
+				"# 入力クリア後の状態を確認する",
+				"CLEAR",
+				"CHECK SET EFFECT MODE 2",
+				"CHECK CLEARED",
+				"CLOSE GUI",
+				"END"
+			});
+
+			new ScenarioValidator().Validate(scenario);
+		}
+
+		[TestMethod]
 		[DataRow(ScenarioCommandType.OPEN_CLEAR_DIALOG, "OPEN CLEAR DIALOG")]
 		[DataRow(ScenarioCommandType.CONFIRM_DIALOG, "CONFIRM DIALOG")]
 		[DataRow(ScenarioCommandType.CANCEL_DIALOG, "CANCEL DIALOG")]
