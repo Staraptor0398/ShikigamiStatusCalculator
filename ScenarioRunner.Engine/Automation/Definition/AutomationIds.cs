@@ -10,6 +10,9 @@ namespace ScenarioRunner.Automation.Definition
 
 			public const string RARITY_FILTER = "cmbRarityFilter";
 
+			public const string TWO_SET_EFFECT_MODE = "rdbTwoSetEffect";
+			public const string SIX_SET_EFFECT_MODE = "rdbSixSetEffect";
+
 			public const string BASE_STATS = "txtBaseStats";
 
 			public static string MainStat(int mitamaSlot)

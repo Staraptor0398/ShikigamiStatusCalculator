@@ -83,6 +83,13 @@ namespace ScenarioRunner.ScenarioFormat
 					continue;
 				}
 
+				if (step.CommandType == ScenarioCommandType.SELECT_SET_EFFECT_MODE ||
+					step.CommandType == ScenarioCommandType.CHECK_SET_EFFECT_MODE)
+				{
+					validateSetEffectModeArguments(step);
+					continue;
+				}
+
 				int expectedCount = getExpectedArgumentCount(step.CommandType);
 
 				if (step.Arguments.Count < expectedCount)
@@ -201,6 +208,21 @@ namespace ScenarioRunner.ScenarioFormat
 			}
 		}
 
+		private void validateSetEffectModeArguments(ScenarioStep step)
+		{
+			validateArgumentCount(step, 1, 1);
+
+			switch (step.Arguments[0])
+			{
+				case "2":
+				case "6":
+					return;
+
+				default:
+					throw new ScenarioValidationException($"Unknown set effect mode at line {step.LineNumber}: {step.RawText}");
+			}
+		}
+
 		private void validateArgumentCount(ScenarioStep step, int minimumCount, int maximumCount)
 		{
 			if (step.Arguments.Count < minimumCount)
@@ -253,6 +275,7 @@ namespace ScenarioRunner.ScenarioFormat
 
 				case ScenarioCommandType.SELECT_SHIKIGAMI:
 				case ScenarioCommandType.SELECT_RARITY:
+				case ScenarioCommandType.SELECT_SET_EFFECT_MODE:
 				case ScenarioCommandType.REGISTER_SHIKIGAMI:
 				case ScenarioCommandType.EDIT_SHIKIGAMI:
 				case ScenarioCommandType.LOAD_MITAMA:
@@ -262,6 +285,7 @@ namespace ScenarioRunner.ScenarioFormat
 				case ScenarioCommandType.CHECK_DIALOG:
 				case ScenarioCommandType.REMOVE_SHIKIGAMI:
 				case ScenarioCommandType.CHECK_RARITY:
+				case ScenarioCommandType.CHECK_SET_EFFECT_MODE:
 				case ScenarioCommandType.CHECK_SHIKIGAMI_LIST:
 				case ScenarioCommandType.CHECK_SHIKIGAMI_SELECTION:
 				case ScenarioCommandType.CHECK_SHIKIGAMI_SELECTION_NONE:

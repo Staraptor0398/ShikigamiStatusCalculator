@@ -12,6 +12,7 @@ namespace ScenarioRunner.Automation.Operator.Feature
 		private readonly ComboBoxOperator mComboBoxOperator;
 		private readonly DialogOperator mDialogOperator;
 		private readonly GuiOperator mGuiOperator;
+		private readonly RadioButtonOperator mRadioButtonOperator;
 		private readonly TextBoxOperator mTextBoxOperator;
 
 
@@ -21,6 +22,7 @@ namespace ScenarioRunner.Automation.Operator.Feature
 			mComboBoxOperator = new ComboBoxOperator();
 			mDialogOperator = new DialogOperator();
 			mGuiOperator = new GuiOperator();
+			mRadioButtonOperator = new RadioButtonOperator();
 			mTextBoxOperator = new TextBoxOperator();
 		}
 
@@ -54,6 +56,73 @@ namespace ScenarioRunner.Automation.Operator.Feature
 				default:
 					throw new InvalidOperationException($"Unknown EQUIP MITAMA target: {arguments[0]}");
 			}
+		}
+
+		public void SelectSetEffectMode(GuiSession session, string mode)
+		{
+			if (session == null)
+			{
+				throw new ArgumentNullException(nameof(session));
+			}
+
+			string automationId;
+			switch (mode)
+			{
+				case "2":
+					automationId = AutomationIds.MainForm.TWO_SET_EFFECT_MODE;
+					break;
+				case "6":
+					automationId = AutomationIds.MainForm.SIX_SET_EFFECT_MODE;
+					break;
+				default:
+					throw new InvalidOperationException($"Unknown set effect mode: {mode}");
+			}
+
+			AutomationElementMap elementMap = getElementMap(session);
+			AutomationElement element = elementMap.Get(automationId, ControlType.RadioButton);
+
+			mRadioButtonOperator.Select(element);
+		}
+
+		public void CheckSetEffectMode(GuiSession session, string expectedMode)
+		{
+			if (session == null)
+			{
+				throw new ArgumentNullException(nameof(session));
+			}
+
+			AutomationElementMap elementMap = getElementMap(session);
+			string actualMode = GetSetEffectMode(elementMap);
+
+			if (!string.Equals(expectedMode, actualMode, StringComparison.Ordinal))
+			{
+				throw new InvalidOperationException($"Set effect mode mismatch: Expected={expectedMode}, Actual={actualMode}");
+			}
+		}
+
+		internal string GetSetEffectMode(AutomationElementMap elementMap)
+		{
+			if (elementMap == null)
+			{
+				throw new ArgumentNullException(nameof(elementMap));
+			}
+
+			AutomationElement twoSetElement = elementMap.Get(
+				AutomationIds.MainForm.TWO_SET_EFFECT_MODE,
+				ControlType.RadioButton);
+			AutomationElement sixSetElement = elementMap.Get(
+				AutomationIds.MainForm.SIX_SET_EFFECT_MODE,
+				ControlType.RadioButton);
+
+			bool isTwoSetChecked = mRadioButtonOperator.IsChecked(twoSetElement);
+			bool isSixSetChecked = mRadioButtonOperator.IsChecked(sixSetElement);
+
+			if (isTwoSetChecked == isSixSetChecked)
+			{
+				throw new InvalidOperationException("Set effect mode could not be determined uniquely.");
+			}
+
+			return isTwoSetChecked ? "2" : "6";
 		}
 
 		public void OpenClearDialog(GuiSession session)
@@ -116,6 +185,12 @@ namespace ScenarioRunner.Automation.Operator.Feature
 			}
 
 			AutomationElementMap elementMap = getElementMap(session);
+
+			string mode = GetSetEffectMode(elementMap);
+			if (!string.Equals(mode, "2", StringComparison.Ordinal))
+			{
+				throw new InvalidOperationException($"Set effect mode was not cleared: Expected=2, Actual={mode}");
+			}
 
 			checkComboBoxCleared(elementMap, AutomationIds.MainForm.SHIKIGAMI);
 			checkTextBoxCleared(elementMap, AutomationIds.MainForm.BASE_STATS);

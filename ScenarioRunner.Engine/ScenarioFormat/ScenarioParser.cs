@@ -143,6 +143,11 @@ namespace ScenarioRunner.ScenarioFormat
 				commandType = ScenarioCommandType.SELECT_RARITY;
 				argumentStartIndex = 2;
 			}
+			else if (matches(tokens, "SEL", "SET", "EFFECT", "MODE"))
+			{
+				commandType = ScenarioCommandType.SELECT_SET_EFFECT_MODE;
+				argumentStartIndex = 4;
+			}
 			else if (matches(tokens, "REGISTER", "SHIKIGAMI"))
 			{
 				commandType = ScenarioCommandType.REGISTER_SHIKIGAMI;
@@ -292,6 +297,11 @@ namespace ScenarioRunner.ScenarioFormat
 				commandType = ScenarioCommandType.CHECK_RARITY;
 				argumentStartIndex = 2;
 			}
+			else if (matches(tokens, "CHECK", "SET", "EFFECT", "MODE"))
+			{
+				commandType = ScenarioCommandType.CHECK_SET_EFFECT_MODE;
+				argumentStartIndex = 4;
+			}
 			else if (matches(tokens, "CHECK", "SHIKIGAMI", "LIST"))
 			{
 				commandType = ScenarioCommandType.CHECK_SHIKIGAMI_LIST;
@@ -440,6 +450,11 @@ namespace ScenarioRunner.ScenarioFormat
 					requireQuotedToken(lineNumber, rawText, quotedTokens, 2);
 					break;
 
+				case ScenarioCommandType.SELECT_SET_EFFECT_MODE:
+				case ScenarioCommandType.CHECK_SET_EFFECT_MODE:
+					requireUnquotedToken(lineNumber, rawText, quotedTokens, 4);
+					break;
+
 				case ScenarioCommandType.CHECK_SHIKIGAMI_LIST:
 				case ScenarioCommandType.CHECK_SHIKIGAMI_SELECTION:
 					requireQuotedToken(lineNumber, rawText, quotedTokens, 3);
@@ -519,6 +534,19 @@ namespace ScenarioRunner.ScenarioFormat
 			if (!quotedTokens[tokenIndex])
 			{
 				throw new FormatException($"String argument must be enclosed in double quotes at line {lineNumber}: {rawText}");
+			}
+		}
+
+		private void requireUnquotedToken(int lineNumber, string rawText, IReadOnlyList<bool> quotedTokens, int tokenIndex)
+		{
+			if (tokenIndex >= quotedTokens.Count)
+			{
+				return;
+			}
+
+			if (quotedTokens[tokenIndex])
+			{
+				throw new FormatException($"Set effect mode must not be enclosed in double quotes at line {lineNumber}: {rawText}");
 			}
 		}
 

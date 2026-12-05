@@ -9,15 +9,19 @@ namespace ScenarioRunner.Automation.Operator.Feature
 {
 	public class InputStateOperator
 	{
+		private const string SET_EFFECT_MODE = "SetEffectMode";
+
 		private readonly ComboBoxOperator mComboBoxOperator;
 		private readonly TextBoxOperator mTextBoxOperator;
 		private readonly GuiOperator mGuiOperator;
+		private readonly InputOperator mInputOperator;
 
 		public InputStateOperator()
 		{
 			mComboBoxOperator = new ComboBoxOperator();
 			mTextBoxOperator = new TextBoxOperator();
 			mGuiOperator = new GuiOperator();
+			mInputOperator = new InputOperator();
 		}
 
 		public void Capture(ScenarioExecutionContext context)
@@ -96,7 +100,10 @@ namespace ScenarioRunner.Automation.Operator.Feature
 				readComboBox(elementMap, snapshot, AutomationIds.MainForm.UniqueEffect(slot));
 			}
 
-			if (snapshot.Count != 70)
+			string mode = mInputOperator.GetSetEffectMode(elementMap);
+			snapshot.Add(SET_EFFECT_MODE, mode);
+
+			if (snapshot.Count != 71)
 			{
 				throw new InvalidOperationException($"Unexpected input state item count: {snapshot.Count}");
 			}

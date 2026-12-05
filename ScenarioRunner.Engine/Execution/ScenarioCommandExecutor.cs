@@ -112,6 +112,10 @@ namespace ScenarioRunner.Execution
 					mShikigamiRarityFilterOperator.Select(context.GuiSession, step.Arguments[0]);
 					return;
 
+				case ScenarioCommandType.SELECT_SET_EFFECT_MODE:
+					mInputOperator.SelectSetEffectMode(context.GuiSession, step.Arguments[0]);
+					return;
+
 				case ScenarioCommandType.REGISTER_SHIKIGAMI:
 					mShikigamiRegisterOperator.Register(context, step.Arguments[0]);
 					return;
@@ -264,6 +268,10 @@ namespace ScenarioRunner.Execution
 
 				case ScenarioCommandType.CHECK_RARITY:
 					mShikigamiRarityFilterOperator.CheckRarity(context.GuiSession, step.Arguments[0]);
+					return;
+
+				case ScenarioCommandType.CHECK_SET_EFFECT_MODE:
+					mInputOperator.CheckSetEffectMode(context.GuiSession, step.Arguments[0]);
 					return;
 
 				case ScenarioCommandType.CHECK_SHIKIGAMI_LIST:

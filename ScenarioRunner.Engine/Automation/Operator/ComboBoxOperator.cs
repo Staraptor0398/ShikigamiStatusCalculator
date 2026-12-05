@@ -38,16 +38,7 @@ namespace ScenarioRunner.Automation.Operator
 		public void SelectItem(AutomationElement parent, string automationId, string itemName)
 		{
 			ComboBox comboBox = getComboBox(parent, automationId);
-			IntPtr handle = comboBox.Properties.NativeWindowHandle.Value;
-
-			int index = SendMessage(handle, CB_FINDSTRINGEXACT, new IntPtr(-1), itemName).ToInt32();
-
-			if (index == CB_ERR)
-			{
-				throw new InvalidOperationException($"ComboBox item was not found: {itemName}");
-			}
-
-			selectItem(handle, index);
+			selectItem(comboBox, itemName);
 		}
 
 		public void SelectItem(AutomationElement element, string itemName)
@@ -58,6 +49,16 @@ namespace ScenarioRunner.Automation.Operator
 			}
 
 			ComboBox comboBox = element.AsComboBox();
+			selectItem(comboBox, itemName);
+		}
+
+		private void selectItem(ComboBox comboBox, string itemName)
+		{
+			if (!comboBox.Properties.IsEnabled.ValueOrDefault)
+			{
+				throw new InvalidOperationException("ComboBox is disabled.");
+			}
+
 			IntPtr handle = comboBox.Properties.NativeWindowHandle.Value;
 
 			int index = SendMessage(handle, CB_FINDSTRINGEXACT, new IntPtr(-1), itemName).ToInt32();
