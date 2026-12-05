@@ -317,6 +317,9 @@ UI要素を識別して操作できる場合は、
 
 ## E2E試験の作成
 
+試験設計、Scenarioファイルの作成・レビュー、TestDataの選定は
+`.github/skills/scenario-authoring/SKILL.md`を参照する。
+
 新しいScenarioを作成する場合は、
 既存Scenarioの配置、命名規則、試験粒度を確認する。
 
@@ -452,6 +455,8 @@ ScenarioRunnerの設計資料は
 
 必要に応じて以下のSkillを参照する。
 
+- `.github/skills/scenario-authoring/SKILL.md`
+  - ScenarioRunnerを利用したE2E試験の設計、Scenario作成・レビュー
 - `.github/skills/shikigami-app-domain/SKILL.md`
   - 試験対象であるShikigamiAppのドメイン知識と設計
 - `.github/skills/document-maintenance/SKILL.md`
