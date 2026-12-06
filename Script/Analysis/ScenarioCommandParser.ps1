@@ -11,6 +11,7 @@ $scenarioCommandNames = @(
     'BREAK SHIKIGAMI HEADER',
     'CHECK INPUT UNCHANGED',
     'CHECK SAVEDATA LEVEL',
+    'CHECK SET EFFECT MODE',
     'OPEN SHIKIGAMI EDIT',
     'CAPTURE CALC DETAIL',
     'REGISTER SHIKIGAMI',
@@ -29,6 +30,7 @@ $scenarioCommandNames = @(
     'TRY LOAD MITAMA',
     'CLEAR SHIKIGAMI',
     'CHECK SHIKIGAMI',
+    'SEL SET EFFECT MODE',
     'CONFIRM DIALOG',
     'EDIT SHIKIGAMI',
     'TRY LOAD BUILD',
@@ -56,8 +58,17 @@ $scenarioCommandNames = @(
 )
 
 function Get-ScenarioCommandType([string]$rawText) {
+    if ($rawText -cmatch '^CHECK SHIKIGAMI SELECTION NONE\s*$') {
+        return 'CHECK SHIKIGAMI SELECTION NONE'
+    }
+
     foreach ($name in $scenarioCommandNames) {
-        if ($rawText -eq $name -or $rawText.StartsWith($name + ' ', [System.StringComparison]::Ordinal)) {
+        if ([string]::Equals($rawText, $name, [System.StringComparison]::Ordinal)) {
+            return $name
+        }
+        if ($rawText.Length -gt $name.Length -and
+            $rawText.StartsWith($name, [System.StringComparison]::Ordinal) -and
+            [char]::IsWhiteSpace($rawText[$name.Length])) {
             return $name
         }
     }
