@@ -1,3 +1,20 @@
+function Read-ScenarioBatchJsonObject {
+    param([Parameter(Mandatory)][string]$Path)
+
+    $jsonText = [System.IO.File]::ReadAllText($Path)
+    if (-not $jsonText.TrimStart().StartsWith('{', [System.StringComparison]::Ordinal)) {
+        return [pscustomobject]@{
+            IsObjectRoot = $false
+            Value = $null
+        }
+    }
+
+    return [pscustomobject]@{
+        IsObjectRoot = $true
+        Value = (ConvertFrom-Json -InputObject $jsonText -ErrorAction Stop)
+    }
+}
+
 function Get-ScenarioBatchJsonProperty {
     param(
         [Parameter(Mandatory)]
@@ -96,12 +113,17 @@ function Read-ScenarioBatchArtifact {
     }
 
     try {
-        $metadataObject = [System.IO.File]::ReadAllText($metadataFiles[0].FullName) | ConvertFrom-Json -ErrorAction Stop
+        $metadataJson = Read-ScenarioBatchJsonObject -Path $metadataFiles[0].FullName
     }
     catch {
         $issues.Add("ScenarioBatchMetadata.json is invalid JSON: $($_.Exception.Message)")
         return $result
     }
+    if (-not $metadataJson.IsObjectRoot) {
+        $issues.Add('ScenarioBatchMetadata.json must contain a JSON object.')
+        return $result
+    }
+    $metadataObject = $metadataJson.Value
     if ($null -eq $metadataObject -or $metadataObject -isnot [pscustomobject]) {
         $issues.Add('ScenarioBatchMetadata.json must contain a JSON object.')
         return $result
@@ -186,12 +208,17 @@ function Read-ScenarioBatchArtifact {
     }
 
     try {
-        $planObject = [System.IO.File]::ReadAllText($planFiles[0].FullName) | ConvertFrom-Json -ErrorAction Stop
+        $planJson = Read-ScenarioBatchJsonObject -Path $planFiles[0].FullName
     }
     catch {
         $issues.Add("ScenarioBatchPlan.json is invalid JSON: $($_.Exception.Message)")
         return $result
     }
+    if (-not $planJson.IsObjectRoot) {
+        $issues.Add('ScenarioBatchPlan.json must contain a JSON object.')
+        return $result
+    }
+    $planObject = $planJson.Value
     if ($null -eq $planObject -or $planObject -isnot [pscustomobject]) {
         $issues.Add('ScenarioBatchPlan.json must contain a JSON object.')
         return $result
