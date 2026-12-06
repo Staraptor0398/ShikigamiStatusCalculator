@@ -9,7 +9,7 @@
     [int]$TimeoutMinutes = 20,
 
     [ValidateRange(1, [int]::MaxValue)]
-    [int]$ExpectedScenarioCount = 50
+    [int]$ExpectedScenarioCount
 )
 
 $ErrorActionPreference = 'Stop'
@@ -95,7 +95,13 @@ while ($completed.Count -lt $runIds.Count) {
 
 # Analyze even if one or more workflow runs failed. Their logs may explain why.
 Write-Host 'All runs completed. Starting Scenario Runner Batch analysis...'
-& $analyzeScript -RunIdFile $runIdFile -ExpectedScenarioCount $ExpectedScenarioCount
+$analysisParameters = @{
+    RunIdFile = $runIdFile
+}
+if ($PSBoundParameters.ContainsKey('ExpectedScenarioCount')) {
+    $analysisParameters.ExpectedScenarioCount = $ExpectedScenarioCount
+}
+& $analyzeScript @analysisParameters
 
 if ($failed.Count -gt 0) {
     throw "Analysis completed, but some GitHub Actions runs were not successful: $($failed -join ', ')"

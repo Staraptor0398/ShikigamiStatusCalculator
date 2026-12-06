@@ -1,7 +1,8 @@
 ﻿param(
     [string]$RunIdFile = (Join-Path $PSScriptRoot 'Result/RunIds.txt'),
     [string]$OutputDirectory = (Join-Path $PSScriptRoot 'Result/Analysis'),
-    [int]$ExpectedScenarioCount = 50,
+    [ValidateRange(1, [int]::MaxValue)]
+    [int]$ExpectedScenarioCount,
     [switch]$SkipDownload
 )
 
@@ -10,13 +11,12 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Analysis/ScenarioSessionParser.ps1')
 . (Join-Path $PSScriptRoot 'Analysis/PerformanceSessionParser.ps1')
 . (Join-Path $PSScriptRoot 'Analysis/ScenarioCommandParser.ps1')
+. (Join-Path $PSScriptRoot 'Analysis/ScenarioBatchValidator.ps1')
 $repo = 'Staraptor0398/ShikigamiStatusCalculator'
 $artifactName = 'scenario-runner-batch-logs'
 $culture = [System.Globalization.CultureInfo]::InvariantCulture
 
-if ($ExpectedScenarioCount -le 0) {
-    throw "ExpectedScenarioCount must be greater than zero: $ExpectedScenarioCount"
-}
+$expectedScenarioCountSpecified = $PSBoundParameters.ContainsKey('ExpectedScenarioCount')
 if (-not (Test-Path $RunIdFile)) { throw "Run ID file does not exist: $RunIdFile" }
 $runIds = @((Get-Content $RunIdFile | ForEach-Object { $_.Trim() }) | Where-Object { $_ -match '^\d+$' } | Select-Object -Unique)
 if ($runIds.Count -eq 0) { throw "No valid run IDs in $RunIdFile" }
@@ -43,6 +43,7 @@ $allSamples = [System.Collections.Generic.List[object]]::new()
 $allScenarios = [System.Collections.Generic.List[object]]::new()
 $allSessions = [System.Collections.Generic.List[object]]::new()
 $allGuiIntervals = [System.Collections.Generic.List[object]]::new()
+$allScenarioBatchComparisons = [System.Collections.Generic.List[object]]::new()
 $validationIssues = [System.Collections.Generic.List[string]]::new()
 $warnings = [System.Collections.Generic.List[string]]::new()
 
@@ -59,17 +60,33 @@ foreach ($runId in $runIds) {
 
     $performanceFiles = @(Get-ChildItem -Path $runDir -Recurse -File -Filter 'ShikigamiApp_Performance_*.log')
     $scenarioFiles = @(Get-ChildItem -Path $runDir -Recurse -File -Filter 'ScenarioRunner_*.log')
-    if ($performanceFiles.Count -ne 1) { throw "Expected one Gui performance log for $runId, got $($performanceFiles.Count)." }
-    if ($scenarioFiles.Count -eq 0) { throw "No Scenario Runner logs for $runId." }
+    if ($performanceFiles.Count -gt 1) { throw "Expected at most one Gui performance log for $runId, got $($performanceFiles.Count)." }
 
     $scenarios = [System.Collections.Generic.List[object]]::new()
+    $scenarioLogEntries = [System.Collections.Generic.List[object]]::new()
     foreach ($file in $scenarioFiles) {
-        $nameMatch = [regex]::Match($file.Name, '^ScenarioRunner_(\d{8})_(\d{6})_(.+)\.log$')
-        if (-not $nameMatch.Success) { $warnings.Add("Unknown scenario log filename: $($file.Name)"); continue }
-        $date = $nameMatch.Groups[1].Value
-        $start = [datetime]::ParseExact($date+$nameMatch.Groups[2].Value,'yyyyMMddHHmmss',$culture)
         $textLines = @(Get-Content -LiteralPath $file.FullName -Encoding UTF8)
-        $status = 'UNKNOWN'
+        $logRecord = Get-ScenarioBatchLogRecord -FileName $file.Name -Lines $textLines
+        $nameMatch = [regex]::Match($file.Name, '^ScenarioRunner_(\d{8})_(\d{6})_(.+)\.log$')
+        $filenameStart = [datetime]::MinValue
+        $validFilename = $nameMatch.Success -and [datetime]::TryParseExact(
+            $nameMatch.Groups[1].Value + $nameMatch.Groups[2].Value,
+            'yyyyMMddHHmmss',
+            $culture,
+            [System.Globalization.DateTimeStyles]::None,
+            [ref]$filenameStart)
+        $scenarioLogEntry = [pscustomobject]@{
+            File = $file
+            FileNameValid = $validFilename
+            Lines = $logRecord.AnalysisLines
+            Record = $logRecord
+        }
+        $scenarioLogEntries.Add($scenarioLogEntry)
+        if (-not $validFilename) { $warnings.Add("Unknown or invalid Scenario log filename: $($file.Name)"); continue }
+        $date = $nameMatch.Groups[1].Value
+        $start = $filenameStart
+        $textLines = $logRecord.AnalysisLines
+        $status = $logRecord.Result
         $declaredName = $nameMatch.Groups[3].Value
         $end = $start
         $stepFailures = 0
@@ -80,7 +97,6 @@ foreach ($runId in $runIds) {
                 if ($time -gt $end) { $end = $time }
             }
             if ($line -match '^\[\d{2}:\d{2}:\d{2}(?:\.\d{3})?\] Scenario: (.+)$') { $declaredName = $Matches[1] }
-            if ($line -match '^\[\d{2}:\d{2}:\d{2}(?:\.\d{3})?\] Scenario Result: (PASS|FAIL)') { $status = $Matches[1] }
             if ($line -match '^\[\d{2}:\d{2}:\d{2}:\d{2}(?:\.\d{3})?\] \[\d+\] .*\sFAIL\s*$') { $stepFailures++ }
         }
         $guiResult = Get-ScenarioGuiWindows `
@@ -292,7 +308,39 @@ foreach ($runId in $runIds) {
         $allScenarios.Add($s)
     }
 
-    $performanceResult = Get-PerformanceSessions -RunId $runId -Path $performanceFiles[0].FullName
+    $artifact = Read-ScenarioBatchArtifact -ArtifactDirectory $runDir -RunId $runId -LogEntries @($scenarioLogEntries.ToArray())
+    $comparisonParameters = @{
+        Artifact = $artifact
+        LogEntries = @($scenarioLogEntries.ToArray())
+        ExpectedScenarioCountSpecified = $expectedScenarioCountSpecified
+    }
+    if ($expectedScenarioCountSpecified) {
+        $comparisonParameters.ExpectedScenarioCount = $ExpectedScenarioCount
+    }
+    $batchComparison = Compare-ScenarioBatchRun @comparisonParameters
+    $batchComparison.RunId = $runId
+    $allScenarioBatchComparisons.Add($batchComparison)
+    if ($batchComparison.Status -eq 'FAIL' -or $batchComparison.Status -eq 'INVALID_NEW_ARTIFACT') {
+        $validationIssues.Add("Run ${runId}: scenario plan reconciliation status is $($batchComparison.Status)")
+    }
+    if ($batchComparison.CountCheck -eq 'MISMATCH') {
+        $validationIssues.Add("Run ${runId}: legacy Scenario log count does not match the explicitly requested count")
+    }
+
+    foreach ($detail in $batchComparison.Details) {
+        $warnings.Add("Run ${runId}: $detail")
+    }
+
+    if ($performanceFiles.Count -eq 1) {
+        $performanceResult = Get-PerformanceSessions -RunId $runId -Path $performanceFiles[0].FullName
+    }
+    else {
+        $validationIssues.Add("Run ${runId}: no Gui Performance log")
+        $performanceResult = [pscustomobject]@{
+            Sessions = @()
+            Warnings = @()
+        }
+    }
     $sessionBlocks = $performanceResult.Sessions
     foreach ($warning in $performanceResult.Warnings) {
         $warnings.Add($warning)
@@ -314,9 +362,6 @@ foreach ($runId in $runIds) {
     }
     $unmatchedWindows = @($runWindows | Where-Object { -not $_.SessionId })
     if ($unmatchedWindows.Count -gt 0) { $warnings.Add("Run ${runId}: $($unmatchedWindows.Count) Gui open/close windows have no Performance session (not necessarily an error).") }
-    if ($scenarios.Count -ne $ExpectedScenarioCount) {
-        $validationIssues.Add("Run ${runId}: expected $ExpectedScenarioCount scenarios, got $($scenarios.Count)")
-    }
     if (@($scenarios | Where-Object { $_.Result -ne 'PASS' }).Count -gt 0) { $validationIssues.Add("Run ${runId}: one or more scenarios did not PASS") }
     if ($orderedSessions.Count -eq 0) { $validationIssues.Add("Run ${runId}: no Gui Performance sessions") }
     $duplicateSamples = @($orderedSessions | ForEach-Object {
@@ -604,9 +649,30 @@ $md.Add('# Scenario Runner Batch performance report')
 $md.Add('')
 $md.Add('Run IDs: '+($runIds -join ', '))
 $md.Add('')
+$md.Add('## Scenario plan reconciliation')
+$md.Add('')
+$md.Add('This is the per-Run completeness check. COUNT_ONLY checks only the requested log count; UNVERIFIABLE states do not establish completeness.')
+$md.Add('')
+$md.Add('| Run ID | Checkout commit | Attempt | Status | Expected | Logs | Matched PASS | Missing | Duplicates | Unexpected | Sequence mismatch | Non-PASS | Other structural issues | Count check |')
+$md.Add('|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|')
+foreach ($comparison in $allScenarioBatchComparisons) {
+    $md.Add("| $($comparison.RunId) | $($comparison.CheckoutCommit) | $($comparison.RunAttempt) | $($comparison.Status) | $($comparison.ExpectedCount) | $($comparison.ActualLogCount) | $($comparison.MatchedCount) | $($comparison.MissingCount) | $($comparison.DuplicateCount) | $($comparison.UnexpectedCount) | $($comparison.SequenceMismatchCount) | $($comparison.NonPassCount) | $($comparison.OtherIssueCount) | $($comparison.CountCheck) |")
+}
+$md.Add('')
+foreach ($comparison in $allScenarioBatchComparisons) {
+    if ($comparison.Details.Count -gt 0) {
+        $md.Add("### Run $($comparison.RunId) reconciliation details")
+        foreach ($detail in $comparison.Details) {
+            $md.Add('- ' + $detail.Replace('|', '\|'))
+        }
+        $md.Add('')
+    }
+}
+$md.Add('PASS applies only when every planned relative path has exactly one valid, sequence-matched Scenario log whose Scenario Result is PASS and that contains no ERROR line.')
+$md.Add('')
 $md.Add('## Scenario results')
 $md.Add('')
-$md.Add('| Run ID | PASS | FAIL/UNKNOWN | Gui windows | Gui sessions | Unmatched/ambiguous |')
+$md.Add('| Run ID | PASS | Non-PASS | Gui windows | Gui sessions | Unmatched/ambiguous |')
 $md.Add('|---|---:|---:|---:|---:|---:|')
 foreach($runId in $runIds) {
     $s=@($allScenarios|Where-Object{$_.RunId -eq $runId});$ss=@($allSessions|Where-Object{$_.RunId -eq $runId})
@@ -618,7 +684,9 @@ foreach($runId in $runIds) {
 $md.Add('')
 $md.Add('## Validation')
 $md.Add('')
-if ($validationIssues.Count -eq 0) { $md.Add('PASS: required structural checks completed without errors.') }
+$md.Add('This section covers existing performance/log structural checks as well as detected plan failures; it is separate from the plan reconciliation status above.')
+$md.Add('UNVERIFIABLE, UNVERIFIABLE_OLD_CLI, and COUNT_ONLY are not completeness PASS results.')
+if ($validationIssues.Count -eq 0) { $md.Add('PASS: required performance/log structural checks completed without errors.') }
 else { $md.Add('FAIL: structural issues were detected.'); foreach ($issue in $validationIssues) { $md.Add('- '+$issue) } }
 $md.Add('')
 $md.Add('Gui window counts and Performance session counts can legitimately differ; see GuiWindows.csv for unmatched intervals.')
