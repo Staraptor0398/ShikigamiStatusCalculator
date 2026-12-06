@@ -17,20 +17,7 @@ namespace ScenarioRunnerCli
 			string logDirectoryPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Log");
 			ScenarioBatchPlanWriter.PrepareLogDirectory(logDirectoryPath);
 
-			string resolvedDirectoryPath = Path.GetFullPath(directoryPath);
-
-			if (!Directory.Exists(resolvedDirectoryPath))
-			{
-				throw new DirectoryNotFoundException($"Scenario directory was not found: {resolvedDirectoryPath}");
-			}
-
-			string[] scenarioPaths = Directory.GetFiles(resolvedDirectoryPath, "*.scenario", SearchOption.AllDirectories);
-			Array.Sort(scenarioPaths, StringComparer.OrdinalIgnoreCase);
-
-			if (scenarioPaths.Length == 0)
-			{
-				throw new InvalidOperationException("No Scenario files were found.");
-			}
+			string[] scenarioPaths = ScenarioFileFinder.Find(directoryPath, out string resolvedDirectoryPath);
 
 			ScenarioBatchPlan plan = ScenarioBatchPlanWriter.Create(resolvedDirectoryPath, scenarioPaths);
 			ScenarioBatchPlanWriter.Write(logDirectoryPath, plan);
