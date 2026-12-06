@@ -106,7 +106,14 @@ function Invoke-Preparation {
     if ([string]::IsNullOrEmpty($RunDirectory)) { $RunDirectory = $Fixture.RunDirectory }
     $args += @('-RunDirectory', ('"' + $RunDirectory + '"'))
     if (-not [string]::IsNullOrEmpty($OutputPath)) { $args += @('-OutputPath', ('"' + $OutputPath + '"')) }
-    $p = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $args -Wait -PassThru -NoNewWindow `
+    $powerShellPath = if ($PSVersionTable.PSEdition -eq 'Core') {
+        Join-Path $PSHOME 'pwsh.exe'
+    }
+    else {
+        Join-Path $PSHOME 'powershell.exe'
+    }
+
+    $p = Start-Process -FilePath $powerShellPath -ArgumentList $args -Wait -PassThru -NoNewWindow `
         -RedirectStandardOutput $outFile -RedirectStandardError $errFile
     return [pscustomobject]@{
         ExitCode = $p.ExitCode
@@ -122,7 +129,13 @@ function Get-PreparedJson {
     if (-not (Test-Path -LiteralPath $Result.OutputPath -PathType Leaf)) {
         throw "Output JSON not created: $($Result.OutputPath)"
     }
-    return (Get-Content -LiteralPath $Result.OutputPath -Raw -Encoding UTF8 | ConvertFrom-Json)
+    $json = Get-Content -LiteralPath $Result.OutputPath -Raw -Encoding UTF8
+
+    if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) {
+        return ($json | ConvertFrom-Json -DateKind String)
+    }
+
+    return ($json | ConvertFrom-Json)
 }
 
 function Invoke-Test {
