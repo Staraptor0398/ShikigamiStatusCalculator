@@ -260,7 +260,8 @@ jobs:
                   throw "Workflow run attempt is invalid: $env:WORKFLOW_RUN_ATTEMPT"
               }
 
-              $gitPath = (Get-Command git -CommandType Application -ErrorAction Stop).Source
+              $gitPath = (Get-Command git -CommandType Application -ErrorAction Stop |
+                  Select-Object -First 1).Source
               $gitOutputPath = Join-Path $temporaryDirectory "checkout-commit.stdout"
               $gitErrorPath = Join-Path $temporaryDirectory "checkout-commit.stderr"
               $gitProcess = Start-Process `
