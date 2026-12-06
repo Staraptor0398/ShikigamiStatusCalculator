@@ -599,6 +599,29 @@ try {
         Assert-InvalidArtifact (Invoke-ReadArtifact $fixture) 'must contain a JSON object'
     }
 
+    Invoke-Test 'Metadata and plan reject all non-object JSON roots' {
+        $metadataJson = ConvertTo-Json -InputObject (New-TestMetadata) -Depth 20 -Compress
+        $planJson = ConvertTo-Json -InputObject (New-TestPlan) -Depth 20 -Compress
+        $metadataRoots = @('[1,2]', '["not","an","object"]', 'null', '[]', '[{}]', "[$metadataJson]")
+        $planRoots = @('[1,2]', '["not","an","object"]', 'null', '[]', '[{}]', "[$planJson]")
+
+        foreach ($json in $metadataRoots) {
+            $fixture = New-TestArtifact
+            Write-TestText $fixture.MetadataPath $json
+            Assert-InvalidArtifact (Invoke-ReadArtifact $fixture) 'must contain a JSON object'
+        }
+        foreach ($json in $planRoots) {
+            $fixture = New-TestArtifact
+            Write-TestText $fixture.PlanPath $json
+            Assert-InvalidArtifact (Invoke-ReadArtifact $fixture) 'must contain a JSON object'
+        }
+
+        $fixture = New-TestArtifact
+        Write-TestText $fixture.MetadataPath ("  `r`n" + $metadataJson)
+        Write-TestText $fixture.PlanPath (" `t" + $planJson)
+        Assert-Equal 'PLAN_READY' (Invoke-ReadArtifact $fixture).Status 'whitespace before object roots'
+    }
+
     Invoke-Test 'Expected count must equal the preserved one-item array length' {
         $plan = New-TestPlan -Scenarios @([pscustomobject]@{ Sequence = 1; RelativePath = 'Scenario/One.scenario' })
         $fixture = New-TestArtifact -Plan $plan
