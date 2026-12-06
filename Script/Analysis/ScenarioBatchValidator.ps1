@@ -173,6 +173,10 @@ function Read-ScenarioBatchArtifact {
             $issues.Add('A plan exists although metadata declares that no plan is expected.')
             return $result
         }
+        if ($hasIdentityHeaders) {
+            $issues.Add('Scenario identity headers exist in logs, but metadata declares that no plan is expected.')
+            return $result
+        }
         $result.Status = 'UNVERIFIABLE_OLD_CLI'
         return $result
     }
@@ -301,21 +305,27 @@ function Get-ScenarioBatchLogRecord {
 
     foreach ($line in $Lines) {
         $lineNumber++
-        if ($line.Contains('Scenario Relative Path:') -or $line.Contains('Scenario Sequence:')) {
+        $hasRelativePathHeader = $line -cmatch '^(?:\[[^\]]+\]\s*)?Scenario Relative Path:'
+        $hasSequenceHeader = $line -cmatch '^(?:\[[^\]]+\]\s*)?Scenario Sequence:'
+        $hasResultHeader = $line -cmatch '^(?:\[[^\]]+\]\s*)?Scenario Result:'
+        if ($hasRelativePathHeader -or $hasSequenceHeader) {
             $hasIdentityHeaders = $true
         }
         if ($line -match '^\[[^\]]+\]\s+ERROR:') {
             $hasError = $true
         }
+        $invalidTimestamp = $false
         if ($line -match '^\[(\d{2}:\d{2}:\d{2}(?:\.\d+)?)\]') {
             if ($Matches[1] -notmatch '^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{3})?$') {
                 $issues.Add("Invalid timestamp at line $lineNumber in $FileName.")
-                continue
+                $invalidTimestamp = $true
             }
         }
-        $analysisLines.Add($line)
+        if (-not $invalidTimestamp) {
+            $analysisLines.Add($line)
+        }
 
-        if ($line.Contains('Scenario Relative Path:')) {
+        if ($hasRelativePathHeader) {
             $hasIdentityHeaders = $true
             if ($line -match '^\[(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{3})?\] Scenario Relative Path: (.*)$') {
                 $relativePaths.Add($Matches[1])
@@ -324,7 +334,7 @@ function Get-ScenarioBatchLogRecord {
                 $malformedIdentityHeaders++
             }
         }
-        if ($line.Contains('Scenario Sequence:')) {
+        if ($hasSequenceHeader) {
             $hasIdentityHeaders = $true
             if ($line -match '^\[(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{3})?\] Scenario Sequence: ([0-9]+)$') {
                 $sequenceValue = 0
@@ -343,7 +353,7 @@ function Get-ScenarioBatchLogRecord {
                 $malformedIdentityHeaders++
             }
         }
-        if ($line.Contains('Scenario Result:')) {
+        if ($hasResultHeader) {
             if ($line -match '^\[(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{3})?\] Scenario Result: (PASS|FAIL|STOPPED|VALIDATION FAILED)$') {
                 $resultLines.Add($Matches[1])
             }
@@ -386,8 +396,8 @@ function Get-ScenarioBatchLogRecord {
         $resultStatus = 'INVALID'
     }
     if ($resultLines.Count -eq 0) {
-        $issues.Add("Missing Scenario Result heading in $FileName.")
-        if ($resultStatus -ne 'INVALID') {
+        if ($malformedResultLines -eq 0) {
+            $issues.Add("Missing Scenario Result heading in $FileName.")
             $resultStatus = 'UNKNOWN'
         }
     }
