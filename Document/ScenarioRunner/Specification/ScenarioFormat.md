@@ -1741,6 +1741,9 @@ Scenario Runnerは元のScenarioファイル上の行番号を保持する。
 Scenario RunnerはScenarioの実行開始前にScenarioファイル全体を解析し、構文チェックを行う。
 構文エラーが存在する場合、Scenarioを実行してはならない。
 
+構文チェックはScenarioParserによる構文解析と、
+ScenarioValidatorによる静的な妥当性検証によって構成する。
+
 少なくとも以下を構文エラーとして検出する。
 
 - `START` が存在しない。
@@ -1756,13 +1759,56 @@ Scenario RunnerはScenarioの実行開始前にScenarioファイル全体を解�
 - ダブルクォーテーションが閉じられていない。
 - 定義されていないTARGETが指定されている。
 
-構文エラーにはScenarioファイル上の行番号を付与する。
+### 14.1 検証規則の共通化
+
+GUI版のScenario読み込み・編集時の検証、
+CLI版のScenario実行前の検証および検証専用モードでは、
+共通のScenarioParserとScenarioValidatorを使用する。
+
+利用形態ごとに独立した構文チェック規則を定義してはならない。
+
+### 14.2 エラーの報告
+
+構文チェックでは、Scenarioファイル単位で最初に検出されたエラーを報告する。
+
+エラーの報告には、対象Scenarioファイルを識別できる情報と、
+検出されたエラーの理由を含める。
+
+該当行を特定できるエラーには、
+元のScenarioファイル上の行番号を含める。
+
+STARTまたはENDの欠落等、特定の行に対応しないエラーについては、
+行番号を要求しない。
 
 例：
 
-    Syntax Error
-    BasicCalculation.scenario:8
-    Unknown command: CALCULATE
+    InvalidScenario.scenario
+    Unknown command at line 8: CALCULATE
+
+### 14.3 静的検証と実行時検証の分離
+
+構文チェックでは、コマンドの構文、引数の個数、
+引用符および定義済みの引数制約等を検証する。
+
+以下は構文チェックの対象外とする。
+
+- 式神名や御魂ステータス等の実行環境上での存在確認。
+- Scenarioから参照する外部テストデータの存在および内容の検証。
+- Gui.exeの起動および操作の成否。
+- コマンド実行時の状態遷移および前提条件の成立。
+- 計算結果およびCHECKコマンドの実行結果。
+
+構文チェックの成功は、Scenarioの実行成功を保証しない。
+
+### 14.4 検証専用モード
+
+CLI版ではScenarioを実行せずに構文チェックのみを行う機能を提供する。
+
+単一Scenarioファイルの検証と、
+指定ディレクトリ内のScenarioファイルの一括検証に対応する。
+
+CLIの起動オプション、終了コードおよび出力形式については、
+[Scenario Runner Batch 実行・分析仕様](ScenarioBatchExecution.md)を参照する。
 
 ## 15. ScenarioとRunner設定の分離
 Scenarioファイルには試験手順そのものだけを記述する。
@@ -2293,3 +2339,4 @@ Scenario実行中に生成される保存ファイルの具体的なパスを
 | 2.10 | 2026-10-17 | `LOAD BUILD`、`TRY LOAD MITAMA`、`TRY LOAD BUILD` をVersion 2実装対象として追加。ビルド保存データの読み込み完了を待機する操作と、御魂セット・ビルド保存データの読み込み結果を待たない試行操作を定義。 |
 | 2.11 | 2026-11-01 | 式神レアリティフィルタ試験用に `SEL RARITY`、`CHECK RARITY`、`CHECK SHIKIGAMI LIST`、`CHECK SHIKIGAMI SELECTION` をVersion 2実装対象として追加。フィルタ操作と確認を分離し、CSVを基準とする候補一覧照合および式神選択状態の確認を定義。 |
 | 2.12 | 2026-12-04 | `SEL SET EFFECT MODE`、`CHECK SET EFFECT MODE` を追加し、`EQUIP MITAMA SET` / `UNIQUE` をモード対応に更新。`CAPTURE INPUT` / `CHECK INPUT UNCHANGED` の取得・比較対象を71項目へ拡張。`CLEAR` / `CHECK CLEARED` のセット効果モード対応を定義し、セット効果モード切替試験の記述例を追加。 |
+| 2.13 | 2026-12-06 | 構文チェックの共通化、エラー報告単位、静的検証と実行時検証の責務分離、およびCLI検証専用モードを定義。DSLコマンドの追加・変更は行わない。 |

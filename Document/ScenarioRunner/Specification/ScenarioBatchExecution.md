@@ -54,10 +54,21 @@ GitHub Actions（Batch / Batch Reroll）
 ```text
 ScenarioRunnerCli.exe --run <scenario path> [--gui-path <Gui.exe path>]
 ScenarioRunnerCli.exe --run-directory <directory path> [--gui-path <Gui.exe path>]
+ScenarioRunnerCli.exe --validate <scenario path>
+ScenarioRunnerCli.exe --validate-directory <directory path>
 ScenarioRunnerCli.exe --capabilities
+ScenarioRunnerCli.exe --help
+ScenarioRunnerCli.exe -h
 ```
 
 `--run-directory`がBatch実行モードである。`--run`による単一Scenario実行では、Batch実行計画を生成せず、Batch用の相対パス・Sequence見出しも追加しない。`--capabilities`は単独指定に限り、実行・ログ生成を行わず、現行の計画スキーマに対応する次の1行を標準出力に返す。
+
+`--validate`および`--validate-directory`は検証専用モードである。
+Scenarioの実行は行わず、構文チェックの結果を返す。
+詳細は3.4節を参照する。
+
+検証専用モードの追加によって、`--capabilities`の応答形式および
+既存のBatch計画プロトコルを変更しない。
 
 ```text
 ScenarioBatchPlan=1
@@ -109,6 +120,194 @@ Batch終了時のコンソール集計では計画件数を`Total`とし、`Exec
 相対パスは区切り文字を`/`に統一し、元の大文字・小文字を保持する。絶対パス、バックスラッシュ、コロン、空または空白のみのパス・セグメント、`.`および`..`セグメントは認めない。相対パスの同一性判定には`Ordinal`を使用する。実行順のソート規則とは異なる。
 
 計画にはローカルの絶対パスやGitHub Actionsの実行情報を含めない。JSONはUTF-8 BOMなしで一時ファイル`ScenarioBatchPlan.json.tmp`に書き出し、書き込み完了後に最終ファイルへ移動する。計画の保存に失敗した場合はBatch実行を開始しない。
+
+### 3.4 検証専用モード
+
+#### 目的
+
+GUI版のScenario読み込み時と同等の構文チェックを、
+CLI版でもScenarioの実行を伴わずに利用できるようにする。
+
+Scenario作成・編集時の事前確認、
+複数Scenarioの一括確認および外部ツールからの利用を目的とする。
+
+#### コマンドライン
+
+| オプション | 内容 |
+|---|---|
+| `--validate <scenario path>` | 指定した単一Scenarioファイルを検証する |
+| `--validate-directory <directory path>` | 指定ディレクトリ配下のScenarioファイルを一括検証する |
+
+指定パスには絶対パスおよび相対パスを使用できる。
+相対パスはCLIのカレントディレクトリを基準として解決する。
+
+検証専用モードでは以下の指定を認めない。
+
+- `--validate`と`--validate-directory`の併用。
+- `--run`または`--run-directory`との併用。
+- `--gui-path`との併用。
+- `--capabilities`、`--help`または`-h`との併用。
+- 同一検証オプションの重複指定。
+- 必須パスの欠落または空白のみの指定。
+- 他のオプションを必須パスの代わりに指定すること。
+
+既存の実行モードおよびヘルプ表示の引数解釈は、
+検証専用モードの追加に伴って不用意に変更しない。
+
+#### 検証処理
+
+ScenarioLoaderを使用して対象ファイルを読み込み、
+ScenarioCompilerによる構文解析と妥当性検証を行う。
+
+検証専用モード独自の構文解析規則および妥当性検証規則は定義しない。
+
+ディレクトリ検証では以下の規則に従う。
+
+1. 指定ディレクトリを絶対パスに解決する。
+2. 配下の`*.scenario`を再帰的に列挙する。
+3. `StringComparer.OrdinalIgnoreCase`でソートする。
+4. 列挙したScenarioを順番に検証する。
+5. 各Scenarioの検証結果を出力する。
+6. 全Scenarioの検証結果を集計する。
+
+Scenarioの列挙およびソート処理はBatch実行と共通化する。
+
+対象ディレクトリが存在しない場合、
+または検証対象のScenarioが0件の場合は失敗とする。
+
+個々のScenarioに構文エラー、妥当性エラーまたは読み込みエラーが
+発生した場合は、そのScenarioを失敗として記録し、
+残りのScenarioの検証を継続する。
+
+対象ファイルの列挙自体に失敗した場合や、
+検証処理の継続が不可能な場合は、エラーを報告して終了する。
+
+#### 副作用の禁止
+
+検証専用モードでは以下の処理を行わない。
+
+- Gui.exeのパス解決。
+- Gui.exeの起動および終了。
+- UI AutomationによるGUI操作。
+- ScenarioExecutorによるコマンド実行。
+- ScenarioLoggerによる通常の実行ログ生成。
+- ScenarioBatchPlan.jsonの生成、更新および削除。
+- ScenarioBatchMetadata.jsonの生成、更新および削除。
+- 式神データの復旧処理。
+- Scenarioファイルおよび外部テストデータの変更。
+- 保存データの生成および変更。
+
+既存の実行ログやBatch実行計画が存在する場合も、
+検証専用モードによって変更または削除してはならない。
+
+#### 終了コード
+
+| 終了コード | 意味 |
+|---|---|
+| 0 | 全検証対象の検証に成功した |
+| 1 | 構文エラー、妥当性エラー、読み込みエラー、対象不存在、対象0件またはその他の検証処理の失敗 |
+| 2 | コマンドライン引数が不正である |
+
+ディレクトリ検証では、1件でも検証に失敗したScenarioが存在する場合、
+終了コードを1とする。
+
+#### 単一Scenarioの検証結果
+
+対象ファイルと検証結果を標準出力へ出力する。
+
+成功時の例：
+
+```text
+Scenario Validation
+File: W:\Scenarios\Valid.scenario
+Validation Result: PASS
+```
+
+失敗時の標準出力の例：
+
+```text
+Scenario Validation
+File: W:\Scenarios\Invalid.scenario
+Validation Result: FAIL
+```
+
+失敗時の標準エラー出力の例：
+
+```text
+Error: W:\Scenarios\Invalid.scenario
+Unknown command at line 8: CALCULATE
+```
+
+対象ファイルの識別情報とエラー理由を含める。
+既存の構文解析・妥当性検証処理が生成するエラーメッセージを利用する。
+
+#### ディレクトリ検証結果
+
+各Scenarioの結果と全体の集計結果を標準出力へ出力する。
+
+出力例：
+
+```text
+========================================
+Scenario Directory Validation
+========================================
+Directory: W:\Scenarios
+Scenarios: 3
+
+[Validation] PASS: 01_Gui\01_Valid.scenario
+[Validation] FAIL: 01_Gui\02_Invalid.scenario
+[Validation] PASS: 02_Calculation\01_Valid.scenario
+
+========================================
+Scenario Directory Validation Result
+========================================
+Total: 3
+Validated: 3
+Passed: 2
+Failed: 1
+
+Failed Scenarios:
+  01_Gui\02_Invalid.scenario
+
+Elapsed: 0.12 sec
+Validation Result: FAIL
+```
+
+| 項目 | 意味 |
+|---|---|
+| Total | 検証対象として列挙したScenario数 |
+| Validated | 検証を試行したScenario数 |
+| Passed | 検証に成功したScenario数 |
+| Failed | 検証に失敗したScenario数 |
+| Failed Scenarios | 検証に失敗したScenarioの相対パス一覧 |
+| Elapsed | 検証処理に要した時間 |
+| Validation Result | 検証全体の成功または失敗 |
+
+Validatedには読み込みエラー等によって失敗したScenarioも含める。
+
+全件の検証処理が終了した場合、
+TotalとValidatedは一致し、
+ValidatedはPassedとFailedの合計に一致する。
+
+失敗したScenarioの詳細は標準エラー出力へ出力する。
+標準エラー出力にも対象Scenarioを識別できるパスを含める。
+
+上記の件数および処理時間は出力形式を示す例であり、
+固定値ではない。
+
+検証結果のPASSは静的検証の成功を示すものであり、
+Scenario実行結果のPASSとは区別する。
+
+#### 既存機能との互換性
+
+検証専用モードの追加によって以下を変更しない。
+
+- 既存のScenario実行処理。
+- Batch実行計画のスキーマおよび生成条件。
+- Scenario実行ログの形式。
+- `--capabilities`の応答。
+- ScenarioBatchMetadata.jsonの形式。
+- 既存のログ分析および診断分析処理。
 
 ## 4. Workflowによるメタデータの生成
 
@@ -491,6 +690,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass `
 - FFmpegを更新する場合は、取得URL、バージョン、アーカイブサイズ、アーカイブと実行ファイルのSHA256を確認する。既存の録画・配信処理が必要とする機能との互換性も確認する。
 - InstallFFmpeg.ps1の変更時はTestInstallFFmpeg.ps1による正常系・異常系の回帰検証を行う。
 - Workflow側の補助ツールと試験対象ソースコードの取得元を混同しない。Rerollの選定条件、バックグラウンド実行、完了待機を維持する。
+- CLIの検証専用モードとGUI版のScenario読み込み処理では、共通のScenarioLoaderおよびScenarioCompilerによる検証規則を維持する。
+- Scenarioファイルの列挙規則を変更する場合は、Batch実行とディレクトリ検証の対象および順序が一致することを確認する。
+- 検証専用モードの変更時は、Gui.exeのパス解決・起動、実行ログ生成、Batch実行計画生成等の副作用が発生しないことを確認する。
+- CLIのオプションを変更する場合は、既存の実行モード、終了コードおよび能力照会との互換性を確認する。
 
 ## 10. 関連実装・資料
 
