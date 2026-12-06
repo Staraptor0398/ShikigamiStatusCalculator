@@ -21,6 +21,12 @@ namespace ScenarioRunnerCli
 					return EXIT_SUCCESS;
 				}
 
+				if (options.ShowCapabilities)
+				{
+					Console.WriteLine($"ScenarioBatchPlan={ScenarioBatchPlan.SCHEMA_VERSION}");
+					return EXIT_SUCCESS;
+				}
+
 				bool isSuccess;
 
 				if (!string.IsNullOrWhiteSpace(options.ScenarioPath))
@@ -62,6 +68,7 @@ namespace ScenarioRunnerCli
 			Console.WriteLine("  --run <path>            Scenario file to execute.");
 			Console.WriteLine("  --run-directory <path>  Directory containing Scenario files to execute.");
 			Console.WriteLine("  --gui-path <path>       Optional explicit path to Gui.exe.");
+			Console.WriteLine("  --capabilities          Show supported batch plan schema version.");
 			Console.WriteLine("  --help, -h              Show this help.");
 		}
 	}

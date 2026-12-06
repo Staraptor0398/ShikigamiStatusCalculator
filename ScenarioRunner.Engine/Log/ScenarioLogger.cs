@@ -32,11 +32,54 @@ namespace ScenarioRunner.Log
 
 		public void ScenarioValidationStarted(string filePath)
 		{
+			scenarioValidationStarted(filePath, null, null);
+		}
+
+		public void ScenarioValidationStarted(string filePath, string relativeScenarioPath, int sequence)
+		{
+			if (!isValidRelativeScenarioPath(relativeScenarioPath) || sequence <= 0)
+			{
+				throw new ArgumentException("Batch Scenario path or sequence is invalid.");
+			}
+
+			scenarioValidationStarted(filePath, relativeScenarioPath, sequence);
+		}
+
+		private static bool isValidRelativeScenarioPath(string relativeScenarioPath)
+		{
+			if (string.IsNullOrWhiteSpace(relativeScenarioPath) ||
+				Path.IsPathRooted(relativeScenarioPath) ||
+				relativeScenarioPath.Contains("\\") ||
+				relativeScenarioPath.Contains(":"))
+			{
+				return false;
+			}
+
+			string[] pathSegments = relativeScenarioPath.Split('/');
+
+			foreach (string pathSegment in pathSegments)
+			{
+				if (string.IsNullOrWhiteSpace(pathSegment) || pathSegment == "." || pathSegment == "..")
+				{
+					return false;
+				}
+			}
+
+			return true;
+		}
+
+		private void scenarioValidationStarted(string filePath, string relativeScenarioPath, int? sequence)
+		{
 			mFileWriter?.Dispose();
 			mFileWriter = new LogFileWriter(mLogDirectoryPath, filePath);
 
 			Write("========================================");
 			Write($"Scenario: {Path.GetFileName(filePath)}");
+			if (sequence.HasValue)
+			{
+				Write($"Scenario Relative Path: {relativeScenarioPath}");
+				Write($"Scenario Sequence: {sequence.Value}");
+			}
 			Write("========================================");
 			Write("");
 			Write("[Validation]");

@@ -8,13 +8,20 @@ namespace ScenarioRunnerCli
 		public string ScenarioDirectoryPath { get; }
 		public string GuiExecutablePath { get; }
 		public bool ShowHelp { get; }
+		public bool ShowCapabilities { get; }
 
-		private CommandLineOptions(string scenarioPath, string scenarioDirectoryPath, string guiExecutablePath, bool showHelp)
+		private CommandLineOptions(
+			string scenarioPath,
+			string scenarioDirectoryPath,
+			string guiExecutablePath,
+			bool showHelp,
+			bool showCapabilities)
 		{
 			ScenarioPath = scenarioPath;
 			ScenarioDirectoryPath = scenarioDirectoryPath;
 			GuiExecutablePath = guiExecutablePath;
 			ShowHelp = showHelp;
+			ShowCapabilities = showCapabilities;
 		}
 
 		public static CommandLineOptions Parse(string[] args)
@@ -28,6 +35,7 @@ namespace ScenarioRunnerCli
 			string scenarioDirectoryPath = null;
 			string guiExecutablePath = null;
 			bool showHelp = false;
+			bool showCapabilities = false;
 
 			for (int i = 0; i < args.Length; i++)
 			{
@@ -50,12 +58,23 @@ namespace ScenarioRunnerCli
 						showHelp = true;
 						break;
 
+					case "--capabilities":
+						showCapabilities = true;
+						break;
+
 					default:
 						throw new ArgumentException($"Unknown argument: {args[i]}");
 				}
 			}
 
-			if (!showHelp)
+			if (showCapabilities)
+			{
+				if (args.Length != 1)
+				{
+					throw new ArgumentException("--capabilities cannot be combined with other options.");
+				}
+			}
+			else if (!showHelp)
 			{
 				bool hasScenarioPath = !string.IsNullOrWhiteSpace(scenarioPath);
 				bool hasScenarioDirectoryPath = !string.IsNullOrWhiteSpace(scenarioDirectoryPath);
@@ -71,7 +90,12 @@ namespace ScenarioRunnerCli
 				}
 			}
 
-			return new CommandLineOptions(scenarioPath, scenarioDirectoryPath, guiExecutablePath, showHelp);
+			return new CommandLineOptions(
+				scenarioPath,
+				scenarioDirectoryPath,
+				guiExecutablePath,
+				showHelp,
+				showCapabilities);
 		}
 
 		private static string readValue(string[] args, ref int index, string optionName)

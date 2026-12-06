@@ -15,6 +15,54 @@ namespace ScenarioRunnerCli
 	{
 		public bool Run(string scenarioPath, string guiExecutablePath, bool cleanupGuiOnExit = false)
 		{
+			return run(scenarioPath, guiExecutablePath, cleanupGuiOnExit, null, null);
+		}
+
+		public bool Run(
+			string scenarioPath,
+			string guiExecutablePath,
+			bool cleanupGuiOnExit,
+			string relativeScenarioPath,
+			int sequence)
+		{
+			if (!isValidRelativeScenarioPath(relativeScenarioPath) || sequence <= 0)
+			{
+				throw new ArgumentException("Batch Scenario path or sequence is invalid.");
+			}
+
+			return run(scenarioPath, guiExecutablePath, cleanupGuiOnExit, relativeScenarioPath, sequence);
+		}
+
+		private static bool isValidRelativeScenarioPath(string relativeScenarioPath)
+		{
+			if (string.IsNullOrWhiteSpace(relativeScenarioPath) ||
+				Path.IsPathRooted(relativeScenarioPath) ||
+				relativeScenarioPath.Contains("\\") ||
+				relativeScenarioPath.Contains(":"))
+			{
+				return false;
+			}
+
+			string[] pathSegments = relativeScenarioPath.Split('/');
+
+			foreach (string pathSegment in pathSegments)
+			{
+				if (string.IsNullOrWhiteSpace(pathSegment) || pathSegment == "." || pathSegment == "..")
+				{
+					return false;
+				}
+			}
+
+			return true;
+		}
+
+		private bool run(
+			string scenarioPath,
+			string guiExecutablePath,
+			bool cleanupGuiOnExit,
+			string relativeScenarioPath,
+			int? sequence)
+		{
 			if (string.IsNullOrWhiteSpace(scenarioPath))
 			{
 				throw new ArgumentException("Scenario file path is empty.", nameof(scenarioPath));
@@ -30,7 +78,14 @@ namespace ScenarioRunnerCli
 
 				try
 				{
-					logger.ScenarioValidationStarted(resolvedScenarioPath);
+					if (sequence.HasValue)
+					{
+						logger.ScenarioValidationStarted(resolvedScenarioPath, relativeScenarioPath, sequence.Value);
+					}
+					else
+					{
+						logger.ScenarioValidationStarted(resolvedScenarioPath);
+					}
 
 					var loader = new ScenarioLoader();
 					Scenario scenario = loader.Load(resolvedScenarioPath);

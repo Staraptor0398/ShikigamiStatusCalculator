@@ -14,6 +14,9 @@ namespace ScenarioRunnerCli
 				throw new ArgumentException("Scenario directory path is empty.", nameof(directoryPath));
 			}
 
+			string logDirectoryPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Log");
+			ScenarioBatchPlanWriter.PrepareLogDirectory(logDirectoryPath);
+
 			string resolvedDirectoryPath = Path.GetFullPath(directoryPath);
 
 			if (!Directory.Exists(resolvedDirectoryPath))
@@ -29,6 +32,9 @@ namespace ScenarioRunnerCli
 				throw new InvalidOperationException("No Scenario files were found.");
 			}
 
+			ScenarioBatchPlan plan = ScenarioBatchPlanWriter.Create(resolvedDirectoryPath, scenarioPaths);
+			ScenarioBatchPlanWriter.Write(logDirectoryPath, plan);
+
 			var stopwatch = Stopwatch.StartNew();
 			var runner = new ScenarioCliRunner();
 			var shikigamiDataRestorer = new ShikigamiDataRestorer();
@@ -43,26 +49,34 @@ namespace ScenarioRunnerCli
 			Console.WriteLine("Scenario Batch");
 			Console.WriteLine("========================================");
 			Console.WriteLine($"Directory: {resolvedDirectoryPath}");
-			Console.WriteLine($"Scenarios: {scenarioPaths.Length}");
+			Console.WriteLine($"Scenarios: {plan.ExpectedScenarioCount}");
 
-			foreach (string scenarioPath in scenarioPaths)
+			for (int index = 0; index < scenarioPaths.Length; index++)
 			{
-				string relativeScenarioPath = getRelativePath(resolvedDirectoryPath, scenarioPath);
+				string scenarioPath = scenarioPaths[index];
+				ScenarioBatchPlanScenario plannedScenario = plan.Scenarios[index];
+				string relativeScenarioPath = plannedScenario.RelativePath;
+				string displayedScenarioPath = relativeScenarioPath.Replace('/', Path.DirectorySeparatorChar);
 
 				Console.WriteLine();
-				Console.WriteLine($"[Batch] Running: {relativeScenarioPath}");
+				Console.WriteLine($"[Batch] Running: {displayedScenarioPath}");
 
 				executedCount++;
 
-				if (runner.Run(scenarioPath, guiExecutablePath, true))
+				if (runner.Run(
+					scenarioPath,
+					guiExecutablePath,
+					true,
+					relativeScenarioPath,
+					plannedScenario.Sequence))
 				{
 					passedCount++;
-					Console.WriteLine($"[Batch] PASS: {relativeScenarioPath}");
+					Console.WriteLine($"[Batch] PASS: {displayedScenarioPath}");
 					continue;
 				}
 
-				failedScenarioPaths.Add(relativeScenarioPath);
-				Console.WriteLine($"[Batch] FAIL: {relativeScenarioPath}");
+				failedScenarioPaths.Add(displayedScenarioPath);
+				Console.WriteLine($"[Batch] FAIL: {displayedScenarioPath}");
 
 				if (!shikigamiDataRestorer.Restore(guiExecutablePath))
 				{
@@ -82,14 +96,14 @@ namespace ScenarioRunnerCli
 			Console.WriteLine("========================================");
 			Console.WriteLine("Scenario Batch Result");
 			Console.WriteLine("========================================");
-			Console.WriteLine($"Total: {scenarioPaths.Length}");
+			Console.WriteLine($"Total: {plan.ExpectedScenarioCount}");
 			Console.WriteLine($"Executed: {executedCount}");
 			Console.WriteLine($"Passed: {passedCount}");
 			Console.WriteLine($"Failed: {failedCount}");
 
 			if (aborted)
 			{
-				Console.WriteLine($"Skipped: {scenarioPaths.Length - executedCount}");
+				Console.WriteLine($"Skipped: {plan.ExpectedScenarioCount - executedCount}");
 			}
 
 			if (failedScenarioPaths.Count > 0)
@@ -107,13 +121,6 @@ namespace ScenarioRunnerCli
 			Console.WriteLine($"Batch Result: {(isSuccess ? "PASS" : "FAIL")}");
 
 			return isSuccess;
-		}
-
-		private static string getRelativePath(string directoryPath, string filePath)
-		{
-			string relativePath = filePath.Substring(directoryPath.Length);
-
-			return relativePath.TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 		}
 	}
 }
