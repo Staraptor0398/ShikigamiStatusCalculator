@@ -1,6 +1,6 @@
 # Scenario Runner Batch 実行・分析仕様
 
-確認基準：2026-12-06 / master `ef60f37ad97e1e52c7ba08cf565ac94599c8babd`
+確認基準：2026-12-06 / master `401f3148998fa95f2f03b21dbf0c2c0eef7fa062`
 
 ## 1. 目的と適用範囲
 
@@ -16,6 +16,7 @@ ScenarioRunnerCliによるBatch実行について、実行前に確定したScen
 ```text
 GitHub Actions（Batch / Batch Reroll）
   ├─ 対象refをcheckout・ビルド
+  ├─ Workflow側の補助ツール取得・FFmpegインストール
   ├─ CLIの能力照会、実行情報の確定
   ├─ ScenarioBatchMetadata.json
   └─ ScenarioRunnerCli.exe --run-directory ...
@@ -44,6 +45,7 @@ GitHub Actions（Batch / Batch Reroll）
 | `ScenarioBatchValidator.ps1` | JSON構造、ログ識別情報、計画と実績の照合 |
 | `AnalyzeScenarioBatch.ps1` | Runごとの照合と既存性能分析、レポート・CSV・ZIP生成 |
 | `RunScenarioBatch.ps1` / `RunAndAnalyzeScenarioBatch.ps1` | Workflow起動、Run ID記録、完了待機・分析の実行補助 |
+| `InstallFFmpeg.ps1` | 固定バージョンのFFmpegの取得、整合性検証、部分展開、配置 |
 
 ## 3. CLIの実行計画
 
@@ -174,6 +176,106 @@ Gui/bin/x64/Release/Log/
 ```
 
 上記は代表構成であり、旧CLIや途中失敗時には一部ファイルが存在しない場合がある。通常版では`always()`、Rerollでは`always()`かつ選定Runnerという条件でログをアップロードする。録画・診断分析・Runner性能情報のArtifactは別に扱う。
+
+### 4.4 FFmpegの取得と配置
+
+Scenario実行時のデスクトップ録画およびYouTubeライブ配信にはFFmpegを使用する。
+
+FFmpegの取得処理は`Script/Recording/InstallFFmpeg.ps1`に集約し、以下のWorkflowで共通利用する。
+
+- `.github/workflows/scenario-runner.yml`
+- `.github/workflows/scenario-runner-batch.yml`
+- `.github/workflows/scenario-runner-batch-reroll.yml`
+
+#### 配布元とパッケージ
+
+日次ビルドの保持期間によるダウンロード先の消失を避けるため、GyanD/codexffmpegのバージョン固定Releaseを利用する。
+
+| 項目 | 現行設定 |
+|---|---|
+| 配布元 | GyanD/codexffmpeg |
+| バージョン | 9.1 |
+| パッケージ | ffmpeg-9.1-essentials_build.7z |
+| アーカイブサイズ | 36,671,021 bytes |
+| 展開ツール | Tools/7za.exe |
+| 展開対象 | ffmpeg.exeのみ |
+| 既定の配置先 | Tools/FFmpeg/ffmpeg.exe |
+| 既定の作業ディレクトリ | Script/Result/FFmpegInstall/ |
+
+配布元：
+
+https://github.com/GyanD/codexffmpeg/releases/tag/9.1
+
+アーカイブのSHA256：
+
+`835B9A733445BA7A56A37A26CF7BDE84E2F3CE7DA2A8EC984276BB2ABB1B922C`
+
+実行ファイルのSHA256：
+
+`ED8F66CB877087A96F5BBB40A2944F0E764F2AD8870D5CB647360D912E62BC07`
+
+バージョン、取得URL、期待サイズ、ハッシュ値の実装上の管理箇所は`InstallFFmpeg.ps1`とする。
+
+バージョン固定Releaseであっても永久保持が保証されるわけではない。取得できない場合やハッシュ値が一致しない場合に、未検証の最新版へ自動的に切り替える処理は行わない。
+
+#### インストール処理
+
+1. 7za.exeの存在を確認する。
+2. 実行ごとに固有の作業ディレクトリを作成する。
+3. 固定URLからアーカイブを取得する。
+4. アーカイブのサイズおよびSHA256を検証する。
+5. 7za.exeを使用してffmpeg.exeのみを抽出する。
+6. 配置先ディレクトリに検証用実行ファイルを作成し、SHA256、バージョン、終了コードを確認する。
+7. 検証成功後に最終配置先へ移動する。既存ファイルが存在する場合はFile.Replaceによって置換する。
+8. 今回の処理で使用した作業ファイルを削除する。
+
+ダウンロード、アーカイブ検証、展開、実行ファイル検証に失敗した場合は、既存のffmpeg.exeを置き換えない。
+
+既存ファイルの置換時は、File.Replaceのバックアップファイルパスに`[NullString]::Value`を指定する。
+
+#### Workflowコミットと試験対象コミット
+
+BatchおよびBatch Rerollでは、試験対象のソースコードを`inputs.ref`から取得する。一方、FFmpegの取得に使用する補助ツールは`github.workflow_sha`で指定されるWorkflow側のコミットから取得する。
+
+補助ツールはsparse-checkoutを利用して、`Script/Result/WorkflowTools/`に以下のファイルを取得する。
+
+- `Script/Recording/InstallFFmpeg.ps1`
+- `Tools/7za.exe`
+
+これにより、試験対象の過去コミットにInstallFFmpeg.ps1が存在することを前提としない。
+
+FFmpegの配置先は試験対象側の`Tools/FFmpeg/`とする。追加Checkoutによって試験対象側のHEADを変更しない。
+
+なお、補助ツールの取得に使用する`github.workflow_sha`と、ScenarioBatchMetadata.jsonのWorkflowCommitに記録する`github.sha`は異なるコンテキストである。
+
+単一Scenario用Workflowでは追加Checkoutを行わず、通常のCheckoutで取得したInstallFFmpeg.ps1を使用する。
+
+#### Rerollにおける実行条件
+
+Rerollでは選定されたRunnerのみがFFmpegの取得処理を実行する。
+
+インストール処理はバックグラウンドで実行し、ビルド済みバイナリの取得等と並行させる。録画開始前にwait-allでインストールの完了を待ち、必要な実行ファイルの存在を確認する。
+
+インストール処理の失敗はWorkflowの失敗として扱う。
+
+#### 計測ログ
+
+InstallFFmpeg.ps1は以下の処理時間をミリ秒単位で出力する。
+
+- FFmpegDownload
+- FFmpegArchiveVerification
+- FFmpegExtraction
+- FFmpegExecutableVerification
+- FFmpegPlacement
+- FFmpegInstall
+
+全体時間にはインストーラー内の作業ファイルの後始末を含む。Workflowによる補助ツールの追加Checkout時間は含まない。
+
+#### 録画・配信処理との関係
+
+FFmpegの取得方式と録画・配信方式は別の責務として扱う。
+
+取得方式の変更によって、既存の録画フレームレート、エンコード設定、テキスト重畳、YouTubeライブ配信、録画終了処理は変更しない。
 
 ## 5. Scenarioログの識別情報と結果
 
@@ -354,12 +456,41 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass `
 
 件数は上記の実行時点の実測値であり、今後の実行計画やテスト数の固定条件ではない。新旧Artifactの混在、明示件数の伝搬、異常な計画・ログについてはローカルFixtureによる回帰テストで確認した。通常版Workflowの修正後の再実行、実環境での旧CLIを指定したWorkflow実行、`RunAndAnalyzeScenarioBatch.ps1`の実Workflow起動から分析までの一貫した再検証は今回省略した。
 
+#### FFmpeg取得方式の検証
+
+| 対象 | 結果 |
+|---|---|
+| Gyan FFmpeg 9.1 Essentials | 必要な入力デバイス、エンコーダー、フィルター、Muxer、RTMPSプロトコルの収録を確認 |
+| ローカル録画 | MP4単独出力、teeによるMP4・FLV同時出力、標準入力へのq送信による正常終了、動画のデコードに成功 |
+| 取得方式比較 | 7z全展開、7z部分展開、ZIP部分展開で得られたffmpeg.exeのSHA256が一致 |
+| ローカルインストール | 7z部分展開方式による取得・検証・配置に成功。全体16,647.61ms |
+| TestInstallFFmpeg.ps1 | Windows PowerShell 5.1.19041.6456およびPowerShell 7.7.0で各12件PASS |
+| [Run 47620171632](https://github.com/Staraptor0398/ShikigamiStatusCalculator/actions/runs/47620171632/job/145989242595) | RerollのCandidate 2でインストール成功、Scenario 60/60 PASS、974コマンドPASS、録画・診断分析Artifactの生成成功 |
+
+上記Runでのインストール処理時間：
+
+| 処理 | 時間（ms） |
+|---|---:|
+| FFmpegDownload | 787.43 |
+| FFmpegArchiveVerification | 54.96 |
+| FFmpegExtraction | 1,125.25 |
+| FFmpegExecutableVerification | 777.64 |
+| FFmpegPlacement | 3.45 |
+| FFmpegInstall | 2,785.70 |
+
+計測値は各実行時の観測結果であり、Runner環境やネットワーク条件が異なる場合の性能を保証するものではない。
+
+通常Batch、単一Scenario、過去コミット指定時の新インストーラーによる実Workflow検証、実際のYouTubeライブ配信、配信先障害時の録画継続、動画の目視確認および旧方式との同条件での性能比較は未実施である。
+
 ### 9.2 保守時の確認事項
 
 - 計画スキーマや能力照会を変更する際はCLI、両Workflow、Validator、テストの契約を合わせて確認する。
 - ログ見出しや終端結果の変更時は`ScenarioLogger`と分析側の解析規則・回帰テストを照合する。
 - DSLコマンドを追加・変更する際はC#側の実行処理だけでなく、`ScenarioCommandParser.ps1`と全enum対応テスト、診断分析への影響も確認する。
 - PowerShellの互換性・検証方法は`coding-conventions`および`build-and-test` Skillを参照する。実行計画件数や成功テスト件数を固定値として規約化しない。
+- FFmpegを更新する場合は、取得URL、バージョン、アーカイブサイズ、アーカイブと実行ファイルのSHA256を確認する。既存の録画・配信処理が必要とする機能との互換性も確認する。
+- InstallFFmpeg.ps1の変更時はTestInstallFFmpeg.ps1による正常系・異常系の回帰検証を行う。
+- Workflow側の補助ツールと試験対象ソースコードの取得元を混同しない。Rerollの選定条件、バックグラウンド実行、完了待機を維持する。
 
 ## 10. 関連実装・資料
 
@@ -373,3 +504,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass `
 - [Scenario Runner Performance Optimization](../Optimization/PerformanceOptimization.md)
 - [DiagnosticLogAnalyzer](../../DiagnosticLogAnalyzer/Specification/DiagnosticLogAnalyzer.md)
 - `.github/skills/scenario-runner-domain/SKILL.md`、`coding-conventions/SKILL.md`、`build-and-test/SKILL.md`
+- `Script/Recording/InstallFFmpeg.ps1`、`TestInstallFFmpeg.ps1`
+- `.github/workflows/scenario-runner.yml`
+- [Gyan FFmpeg Builds](https://www.gyan.dev/ffmpeg/builds/)
