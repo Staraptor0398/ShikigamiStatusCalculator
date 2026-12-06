@@ -270,6 +270,122 @@ namespace SaveDataTest.TestCase
 			}
 		}
 
+		[TestMethod]
+		public void Save_NewFile()
+		{
+			using (var directory = new TemporaryTestDirectory())
+			{
+				string path = directory.GetFilePath("New.json");
+
+				StatValueSaveData expected = new StatValueSaveData
+				{
+					Type = "攻撃力",
+					Value = 486.0
+				};
+
+				JsonDataAccess.Save(path, expected);
+
+				Assert.IsTrue(File.Exists(path));
+
+				StatValueSaveData actual = JsonDataAccess.Load<StatValueSaveData>(path);
+
+				Assert.AreEqual(expected.Type, actual.Type);
+				Assert.AreEqual(expected.Value, actual.Value);
+
+				byte[] bytes = File.ReadAllBytes(path);
+				Assert.AreEqual((byte)'{', bytes[0]);
+
+				assertOnlySavedFile(directory, path);
+			}
+		}
+
+		[TestMethod]
+		public void Save_OverwriteExistingFile()
+		{
+			using (var directory = new TemporaryTestDirectory())
+			{
+				string path = directory.GetFilePath("Overwrite.json");
+
+				StatValueSaveData original = new StatValueSaveData
+				{
+					Type = "会心ダメージ",
+					Value = 486.0
+				};
+
+				StatValueSaveData expected = new StatValueSaveData
+				{
+					Type = "速度",
+					Value = 17.0
+				};
+
+				JsonDataAccess.Save(path, original);
+				JsonDataAccess.Save(path, expected);
+
+				StatValueSaveData actual = JsonDataAccess.Load<StatValueSaveData>(path);
+
+				Assert.AreEqual(expected.Type, actual.Type);
+				Assert.AreEqual(expected.Value, actual.Value);
+
+				byte[] bytes = File.ReadAllBytes(path);
+				Assert.AreEqual((byte)'{', bytes[0]);
+
+				assertOnlySavedFile(directory, path);
+			}
+		}
+
+		[TestMethod]
+		public void Save_LockedExistingFile()
+		{
+			using (var directory = new TemporaryTestDirectory())
+			{
+				string path = directory.GetFilePath("Locked.json");
+
+				StatValueSaveData original = new StatValueSaveData
+				{
+					Type = "攻撃力",
+					Value = 486.0
+				};
+
+				StatValueSaveData replacement = new StatValueSaveData
+				{
+					Type = "速度",
+					Value = 17.0
+				};
+
+				JsonDataAccess.Save(path, original);
+
+				byte[] originalBytes = File.ReadAllBytes(path);
+
+				using (var stream = new FileStream(
+					path,
+					FileMode.Open,
+					FileAccess.Read,
+					FileShare.None))
+				{
+					Assert.ThrowsExactly<IOException>(
+						() => JsonDataAccess.Save(path, replacement));
+				}
+
+				CollectionAssert.AreEqual(
+					originalBytes,
+					File.ReadAllBytes(path));
+
+				StatValueSaveData actual = JsonDataAccess.Load<StatValueSaveData>(path);
+
+				Assert.AreEqual(original.Type, actual.Type);
+				Assert.AreEqual(original.Value, actual.Value);
+
+				assertOnlySavedFile(directory, path);
+			}
+		}
+
+		private static void assertOnlySavedFile(TemporaryTestDirectory directory, string path)
+		{
+			CollectionAssert.AreEqual(
+				new[] { path },
+				Directory.GetFileSystemEntries(directory.DirectoryPath));
+		}
+
 		private static void assertInvalidJson<T>(string json)
 		{
 			bool exceptionThrown = false;
