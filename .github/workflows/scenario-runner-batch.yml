@@ -161,6 +161,179 @@ jobs:
               -Iterations 7 `
               -OutputDirectory "RunnerPerformance"
 
+      - name: Prepare Scenario Batch metadata
+        shell: pwsh
+        env:
+          REQUESTED_REF: ${{ inputs.ref }}
+          WORKFLOW_COMMIT: ${{ github.sha }}
+          WORKFLOW_RUN_ID: ${{ github.run_id }}
+          WORKFLOW_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $logDirectory = Join-Path $PWD "ScenarioRunnerCli\bin\x64\Release\Log"
+          $metadataPath = Join-Path $logDirectory "ScenarioBatchMetadata.json"
+          $temporaryMetadataPath = "$metadataPath.tmp"
+
+          foreach ($existingPath in @($metadataPath, $temporaryMetadataPath)) {
+              if (Test-Path -LiteralPath $existingPath) {
+                  Remove-Item -LiteralPath $existingPath -Force
+              }
+          }
+
+          $temporaryDirectory = Join-Path `
+              $env:RUNNER_TEMP `
+              "ScenarioBatchMetadata-$([guid]::NewGuid().ToString('N'))"
+          New-Item -ItemType Directory -Path $temporaryDirectory | Out-Null
+
+          try {
+              $cliPath = Join-Path $PWD "ScenarioRunnerCli\bin\x64\Release\ScenarioRunnerCli.exe"
+
+              if (-not (Test-Path -LiteralPath $cliPath -PathType Leaf)) {
+                  throw "ScenarioRunnerCli.exe was not found: $cliPath"
+              }
+
+              $capabilityOutputPath = Join-Path $temporaryDirectory "capabilities.stdout"
+              $capabilityErrorPath = Join-Path $temporaryDirectory "capabilities.stderr"
+              $capabilityProcess = Start-Process `
+                  -FilePath $cliPath `
+                  -ArgumentList @("--capabilities") `
+                  -WorkingDirectory $PWD `
+                  -RedirectStandardOutput $capabilityOutputPath `
+                  -RedirectStandardError $capabilityErrorPath `
+                  -PassThru `
+                  -Wait `
+                  -NoNewWindow
+
+              $capabilityExitCode = $capabilityProcess.ExitCode
+              $capabilityProcess.Dispose()
+              $capabilityOutput = if (Test-Path -LiteralPath $capabilityOutputPath) {
+                  [System.IO.File]::ReadAllText($capabilityOutputPath)
+              }
+              else {
+                  ""
+              }
+              $capabilityError = if (Test-Path -LiteralPath $capabilityErrorPath) {
+                  [System.IO.File]::ReadAllText($capabilityErrorPath)
+              }
+              else {
+                  ""
+              }
+
+              $expectedPlanSchemaVersion = 1
+              $expectedCapabilityOutput = "ScenarioBatchPlan=$expectedPlanSchemaVersion"
+              $planProtocolSupported = $false
+
+              if ($capabilityExitCode -eq 0) {
+                  if ($capabilityOutput.EndsWith("`r`n", [System.StringComparison]::Ordinal)) {
+                      $capabilityOutput = $capabilityOutput.Substring(0, $capabilityOutput.Length - 2)
+                  }
+                  elseif ($capabilityOutput.EndsWith("`n", [System.StringComparison]::Ordinal)) {
+                      $capabilityOutput = $capabilityOutput.Substring(0, $capabilityOutput.Length - 1)
+                  }
+
+                  if ($capabilityOutput -cne $expectedCapabilityOutput -or
+                      -not [string]::IsNullOrEmpty($capabilityError)) {
+                      throw "ScenarioRunnerCli returned an invalid capability response. ExitCode=$capabilityExitCode; StdOut='$capabilityOutput'; StdErr='$capabilityError'"
+                  }
+
+                  $planProtocolSupported = $true
+              }
+              elseif ($capabilityExitCode -eq 2 -and
+                  $capabilityError.IndexOf(
+                      "Unknown argument: --capabilities",
+                      [System.StringComparison]::Ordinal) -ge 0) {
+                  $planProtocolSupported = $false
+              }
+              else {
+                  throw "ScenarioRunnerCli capability check failed. ExitCode=$capabilityExitCode; StdOut='$capabilityOutput'; StdErr='$capabilityError'"
+              }
+
+              if ([string]::IsNullOrWhiteSpace($env:WORKFLOW_RUN_ID) -or
+                  [string]::IsNullOrWhiteSpace($env:WORKFLOW_COMMIT) -or
+                  [string]::IsNullOrWhiteSpace($env:REQUESTED_REF)) {
+                  throw "Workflow run ID, workflow commit, and requested ref are required."
+              }
+
+              $runAttempt = 0
+              if (-not [int]::TryParse($env:WORKFLOW_RUN_ATTEMPT, [ref]$runAttempt) -or $runAttempt -lt 1) {
+                  throw "Workflow run attempt is invalid: $env:WORKFLOW_RUN_ATTEMPT"
+              }
+
+              $gitPath = (Get-Command git -CommandType Application -ErrorAction Stop).Source
+              $gitOutputPath = Join-Path $temporaryDirectory "checkout-commit.stdout"
+              $gitErrorPath = Join-Path $temporaryDirectory "checkout-commit.stderr"
+              $gitProcess = Start-Process `
+                  -FilePath $gitPath `
+                  -ArgumentList @("rev-parse", "HEAD") `
+                  -WorkingDirectory $PWD `
+                  -RedirectStandardOutput $gitOutputPath `
+                  -RedirectStandardError $gitErrorPath `
+                  -PassThru `
+                  -Wait `
+                  -NoNewWindow
+
+              $gitExitCode = $gitProcess.ExitCode
+              $gitProcess.Dispose()
+              $gitOutput = if (Test-Path -LiteralPath $gitOutputPath) {
+                  [System.IO.File]::ReadAllText($gitOutputPath).Trim()
+              }
+              else {
+                  ""
+              }
+              $gitError = if (Test-Path -LiteralPath $gitErrorPath) {
+                  [System.IO.File]::ReadAllText($gitErrorPath)
+              }
+              else {
+                  ""
+              }
+
+              if ($gitExitCode -ne 0 -or
+                  -not [string]::IsNullOrEmpty($gitError) -or
+                  $gitOutput -notmatch '^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$') {
+                  throw "Could not determine the checked-out commit. ExitCode=$gitExitCode; StdOut='$gitOutput'; StdErr='$gitError'"
+              }
+
+              New-Item -ItemType Directory -Force -Path $logDirectory | Out-Null
+
+              $metadata = [ordered]@{
+                  SchemaVersion = 1
+                  RunId = [string]$env:WORKFLOW_RUN_ID
+                  RunAttempt = $runAttempt
+                  WorkflowCommit = [string]$env:WORKFLOW_COMMIT
+                  CheckoutCommit = $gitOutput
+                  RequestedRef = [string]$env:REQUESTED_REF
+                  PlanProtocolSupported = $planProtocolSupported
+                  PlanExpected = $planProtocolSupported
+              }
+
+              $metadataJson = ConvertTo-Json -InputObject $metadata -Depth 3
+              $utf8WithoutBom = [System.Text.UTF8Encoding]::new($false)
+
+              try {
+                  [System.IO.File]::WriteAllText(
+                      $temporaryMetadataPath,
+                      $metadataJson,
+                      $utf8WithoutBom
+                  )
+                  [System.IO.File]::Move($temporaryMetadataPath, $metadataPath, $true)
+              }
+              finally {
+                  if (Test-Path -LiteralPath $temporaryMetadataPath) {
+                      Remove-Item -LiteralPath $temporaryMetadataPath -Force
+                  }
+              }
+
+              Write-Host "Scenario Batch metadata created."
+              Write-Host "Plan protocol supported: $planProtocolSupported"
+              Write-Host "Checkout commit: $gitOutput"
+          }
+          finally {
+              if (Test-Path -LiteralPath $temporaryDirectory) {
+                  Remove-Item -LiteralPath $temporaryDirectory -Recurse -Force
+              }
+          }
+
       - name: Run Scenario Batch with recording
         id: scenario_batch
         shell: pwsh
