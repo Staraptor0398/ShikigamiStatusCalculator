@@ -681,6 +681,36 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass `
 
 通常Batch、単一Scenario、過去コミット指定時の新インストーラーによる実Workflow検証、実際のYouTubeライブ配信、配信先障害時の録画継続、動画の目視確認および旧方式との同条件での性能比較は未実施である。
 
+#### CLI検証専用モードの検証
+
+確認基準コミット：`b69ffebe8200bdf094d13c19a1d0d7ce7b36e4f3`
+
+| 対象 | 結果 |
+|---|---|
+| ScenarioFileFinderの回帰テスト | 追加6件PASS |
+| CLI検証専用モードの回帰テスト | 追加14件PASS |
+| ScenarioRunnerTest全体 | 161/161 PASS、実行時間26.6335秒 |
+| 既存Scenarioの一括静的検証 | Total 60、Validated 60、Passed 60、Failed 0 |
+| 一括静的検証の処理時間 | 1.60秒 |
+| 一括静的検証の終了コード | 0 |
+
+ScenarioRunnerTestでは引数解析、再帰列挙、検証エラー報告、
+終了コード、出力形式、検証失敗後の継続処理、
+既存実行成果物の保護および能力照会との互換性を確認した。
+
+検証専用モードはGui.exeが存在しない隔離環境でも
+利用可能であることをCLIプロセステストで確認した。
+
+既存Scenarioの一括静的検証は、
+Debug / x64でビルドしたScenarioRunnerCliを使用して
+リポジトリルートから実施した。
+
+上記は静的検証および回帰テストの結果であり、
+Gui.exeを使用するE2E試験の再実行結果ではない。
+
+検証件数および処理時間は今回の実測値であり、
+今後の固定条件または性能保証ではない。
+
 ### 9.2 保守時の確認事項
 
 - 計画スキーマや能力照会を変更する際はCLI、両Workflow、Validator、テストの契約を合わせて確認する。

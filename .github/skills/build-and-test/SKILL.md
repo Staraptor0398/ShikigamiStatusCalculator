@@ -413,6 +413,74 @@ $testAssemblyには、今回のビルドで生成されたScenarioRunnerTest.dll
 
 ScenarioRunnerTestによるEngineのテストと、ScenarioRunnerによるGuiのE2Eテストを混同しない。
 
+## ScenarioRunnerCliによる静的検証
+
+ScenarioRunnerCliの検証専用モードでは、
+Gui.exeを起動せずにScenarioファイルの構文チェックを実行できる。
+
+### ビルド
+
+リポジトリルートから実行する。
+
+```powershell
+& $msbuild ScenarioRunner_Test.slnx /t:Restore /p:Configuration=Debug /p:Platform=x64
+
+if ($LASTEXITCODE -ne 0) {
+    throw "ScenarioRunnerTest package restore failed."
+}
+
+& $msbuild ScenarioRunner_Test.slnx /m /p:Configuration=Debug /p:Platform=x64
+
+if ($LASTEXITCODE -ne 0) {
+    throw "ScenarioRunnerTest build failed."
+}
+```
+
+今回のビルドで生成されたCLI実行ファイルを使用する。
+
+```powershell
+$cli = (Resolve-Path ".\ScenarioRunnerCli\bin\x64\Debug\ScenarioRunnerCli.exe").Path
+```
+
+### 単一Scenarioの検証
+
+```powershell
+& $cli --validate ".\Scenario\01_Gui\01_InitialGuiState.scenario"
+
+if ($LASTEXITCODE -ne 0) {
+    throw "Scenario validation failed."
+}
+```
+
+### 既存Scenario全体の検証
+
+```powershell
+& $cli --validate-directory ".\Scenario"
+
+if ($LASTEXITCODE -ne 0) {
+    throw "Scenario directory validation failed."
+}
+```
+
+ディレクトリ検証の結果では以下を確認する。
+
+- TotalとValidatedが一致する。
+- ValidatedとPassedが一致する。
+- Failedが0である。
+- Validation ResultがPASSである。
+- 終了コードが0である。
+
+Scenario数は現行の対象ディレクトリに基づいて確認し、
+過去のScenario数を固定値として扱わない。
+
+終了コード、対象件数、成功件数、失敗件数、
+検証処理時間を実測結果として報告する。
+
+静的検証、ScenarioRunnerTest、Gui.exeを使用したE2E試験は
+それぞれ異なる検証である。
+
+静的検証の成功をE2E試験の成功として扱わない。
+
 ## DiagnosticLogAnalyzerTest
 
 参照先：

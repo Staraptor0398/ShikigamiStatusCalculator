@@ -31,7 +31,7 @@ ScenarioRunnerのGUI版とCLI版は、
 | プロジェクト | 主な責務 |
 |---|---|
 | ScenarioRunner | GUI版の実行インターフェース |
-| ScenarioRunnerCli | CLI版の実行インターフェース |
+| ScenarioRunnerCli | CLI版の実行・検証インターフェース |
 | ScenarioRunner.Engine | Scenario解析、実行、UI自動化 |
 | ScenarioRunnerTest | Scenario解析、検証などのテスト |
 
@@ -152,11 +152,49 @@ Scenarioの解析、実行、UI自動化は
 - ScenarioCommandType
 - ScenarioParser
 - ScenarioValidator
+- ScenarioLoader
+- ScenarioCompiler
 
 構文解析処理からGui.exeの直接操作を行わない。
 
 Scenarioの構文としての妥当性と、
 実行時のUI状態に依存する妥当性を区別する。
+
+### CLI検証専用モード
+
+ScenarioRunnerCliはScenario実行に加えて、
+Scenarioを実行せずに構文チェックを行う機能を提供する。
+
+- `--validate`：単一Scenarioファイルの検証
+- `--validate-directory`：ディレクトリ配下のScenarioの一括検証
+
+主な調査対象は以下のとおり。
+
+- `ScenarioRunnerCli/CommandLineOptions.cs`
+- `ScenarioRunnerCli/Program.cs`
+- `ScenarioRunnerCli/ScenarioValidationRunner.cs`
+- `ScenarioRunnerCli/ScenarioFileFinder.cs`
+
+GUI版のScenario読み込み、CLI版の実行前検証、
+CLI検証専用モードでは共通のScenarioLoader、
+ScenarioCompiler、ScenarioParser、ScenarioValidatorを利用する。
+
+検証専用モード独自の構文解析規則を実装しない。
+
+ScenarioFileFinderはBatch実行とディレクトリ検証で共用し、
+対象ファイルの列挙規則および順序を一致させる。
+
+検証専用モードからGui.exeのパス解決・起動、
+ScenarioExecutorによる実行、ScenarioLoggerによるログ生成、
+Batch実行計画の生成・更新・削除、
+式神データ復旧等の処理を行わない。
+
+CLIを変更する場合は、既存実行モード、終了コード、
+標準出力・標準エラー出力および能力照会との互換性を維持する。
+
+CLIの正式な仕様は以下を参照する。
+
+`Document/ScenarioRunner/Specification/ScenarioBatchExecution.md`
 
 ### Execution
 
@@ -401,7 +439,8 @@ ScenarioRunnerの設計資料は
 
     Document/ScenarioRunner/
     ├── Specification/
-    │   └── ScenarioFormat.md
+    │   ├── ScenarioFormat.md
+    │   └── ScenarioBatchExecution.md
     ├── Diagram/
     │   ├── class_diagram.wsd
     │   ├── automation_class_diagram.wsd
@@ -482,6 +521,21 @@ ScenarioRunnerの設計資料は
 - 新しいコマンドの`START` / `PASS`ログから期待する`CommandDetails`が生成されることを確認する。
 - 性能分析のCSV集計（例：`ScenarioCommandDetails.csv`）、`DiagnosticAnalysisInput.json`のコマンド情報、および`DiagnosticLogAnalyzer`の相関処理への影響を確認する。
 - 必要に応じて実Artifactの分析結果を確認し、実行されたコマンドが`UNKNOWN`に分類されていないことを調べる。
+
+CLI検証専用モードの変更時は、以下を確認する。
+
+- CommandLineOptionsによる引数解析および排他条件。
+- ScenarioFileFinderによる再帰列挙、ソートおよびパス解決。
+- 構文エラー、妥当性エラー、読み込みエラーの報告。
+- 個別Scenarioの検証失敗後も後続Scenarioを検証すること。
+- CLIプロセスの終了コード、標準出力および標準エラー出力。
+- Gui.exeが存在しない環境でも検証可能であること。
+- 既存ログ、Batch実行計画、Metadata、ScenarioおよびTestDataを変更しないこと。
+- 既存の能力照会および実行モードとの互換性。
+
+CLIプロセステストでは、テスト専用ディレクトリに
+実行ファイルと必要な依存ファイルを配置し、
+実際のリポジトリや既存の実行成果物に影響を与えないようにする。
 
 PowerShellテストの実行方法と結果報告は、
 build-and-test Skillを参照する。
