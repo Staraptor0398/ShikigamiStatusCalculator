@@ -9,19 +9,22 @@ namespace ScenarioRunnerCli
 		public string GuiExecutablePath { get; }
 		public bool ShowHelp { get; }
 		public bool ShowCapabilities { get; }
+		public bool ValidateOnly { get; }
 
 		private CommandLineOptions(
 			string scenarioPath,
 			string scenarioDirectoryPath,
 			string guiExecutablePath,
 			bool showHelp,
-			bool showCapabilities)
+			bool showCapabilities,
+			bool validateOnly)
 		{
 			ScenarioPath = scenarioPath;
 			ScenarioDirectoryPath = scenarioDirectoryPath;
 			GuiExecutablePath = guiExecutablePath;
 			ShowHelp = showHelp;
 			ShowCapabilities = showCapabilities;
+			ValidateOnly = validateOnly;
 		}
 
 		public static CommandLineOptions Parse(string[] args)
@@ -29,6 +32,11 @@ namespace ScenarioRunnerCli
 			if (args == null)
 			{
 				throw new ArgumentNullException(nameof(args));
+			}
+
+			if (Array.Exists(args, isValidationOption))
+			{
+				return parseValidationOptions(args);
 			}
 
 			string scenarioPath = null;
@@ -95,7 +103,40 @@ namespace ScenarioRunnerCli
 				scenarioDirectoryPath,
 				guiExecutablePath,
 				showHelp,
-				showCapabilities);
+				showCapabilities,
+				false);
+		}
+
+		private static bool isValidationOption(string argument)
+		{
+			return argument == "--validate" ||
+				argument == "--validate-directory";
+		}
+
+		private static CommandLineOptions parseValidationOptions(string[] args)
+		{
+			if (args.Length != 2 || !isValidationOption(args[0]))
+			{
+				throw new ArgumentException(
+					"A validation option must be specified with a single path and cannot be combined with other options.");
+			}
+
+			string optionName = args[0];
+			int index = 0;
+			string path = readValue(args, ref index, optionName);
+
+			if (path.StartsWith("-", StringComparison.Ordinal))
+			{
+				throw new ArgumentException($"A path is required for {optionName}.");
+			}
+
+			return new CommandLineOptions(
+				optionName == "--validate" ? path : null,
+				optionName == "--validate-directory" ? path : null,
+				null,
+				false,
+				false,
+				true);
 		}
 
 		private static string readValue(string[] args, ref int index, string optionName)
