@@ -306,6 +306,7 @@ UI要素を識別して操作できる場合は、
 12. 実際のE2E Scenarioの追加
 13. ScenarioFormat.mdの更新
 14. 関連するコマンド連携図の追加・更新
+15. Scenarioログ分析およびDiagnosticLogAnalyzerへの影響
 
 すべての項目に対して新規クラスや変更を
 必要とするわけではない。
@@ -314,6 +315,29 @@ UI要素を識別して操作できる場合は、
 
 変更するファイルと責務の所在を、
 実装前に明確にする。
+
+### ログ分析への影響と分類の整合性
+
+Scenarioコマンドを追加・変更・削除するときは、
+C#側の実行処理だけでなく、ログ分類と分析入力への影響も確認する。
+必要な範囲で以下を照合する。
+
+- `ScenarioRunner.Engine/ScenarioFormat/ScenarioCommandType.cs`
+- `ScenarioRunner.Engine/ScenarioFormat/ScenarioParser.cs`
+- `Document/ScenarioRunner/Specification/ScenarioFormat.md`
+- `Script/Analysis/ScenarioCommandParser.ps1`
+- `Script/Analysis/TestScenarioCommandParser.ps1`
+- `Script/AnalyzeScenarioBatch.ps1`
+- `Script/PrepareDiagnosticAnalysis.ps1`
+- `DiagnosticLogAnalyzer`の入力Reader、モデル、コマンド相関処理など関連箇所
+
+分類と互換性を確認するときは、次の点を守る。
+
+- コマンド種別の正本は`ScenarioCommandType.cs`とする。DSL表記、引用符、コマンド判定条件は`ScenarioParser.cs`および`ScenarioFormat.md`で確認する。
+- enum名をアンダースコアで分割してDSL表記へ機械的に変換しない。省略形や別名を含む実際のコマンド表記を確認する。
+- コマンド名の判定順序と引数との境界を確認し、短いコマンドが長いコマンドの接頭辞として先に一致しないようにする。
+- 引数の引用符など特殊な条件によってコマンド種別が変わる場合は、C#側の分類条件とログ分析側の条件を照合する。
+- 既存ログに残る過去のコマンド表記との互換性を考慮する。未認識のコマンドを別の既知種別に誤分類せず、`UNKNOWN`として識別する。
 
 ## E2E試験の作成
 
@@ -450,6 +474,17 @@ ScenarioRunnerの設計資料は
 
 既存ScenarioがPASSすることと、
 新規機能の必要な条件が網羅されていることを区別する。
+
+コマンド追加・変更時は、必要に応じて以下も確認する。
+
+- 全`ScenarioCommandType`種別のログ分類テストと、enum追加時にテスト漏れを検出する網羅性検証を維持する。種別数を固定値で規定しない。
+- PowerShell分類テストにC#ソースの実行時依存を追加しない。
+- 新しいコマンドの`START` / `PASS`ログから期待する`CommandDetails`が生成されることを確認する。
+- 性能分析のCSV集計（例：`ScenarioCommandDetails.csv`）、`DiagnosticAnalysisInput.json`のコマンド情報、および`DiagnosticLogAnalyzer`の相関処理への影響を確認する。
+- 必要に応じて実Artifactの分析結果を確認し、実行されたコマンドが`UNKNOWN`に分類されていないことを調べる。
+
+PowerShellテストの実行方法と結果報告は、
+build-and-test Skillを参照する。
 
 ## 関連Skill
 
