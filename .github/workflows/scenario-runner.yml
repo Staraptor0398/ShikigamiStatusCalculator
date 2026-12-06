@@ -29,7 +29,8 @@ jobs:
 
       - name: Install FFmpeg
         shell: pwsh
-        run: choco install ffmpeg -y
+        run: |
+          & ".\Script\Recording\InstallFFmpeg.ps1"
 
       - name: Restore SaveData packages
         shell: pwsh
@@ -54,6 +55,10 @@ jobs:
               throw "ScenarioRunnerCli.exe was not built."
           }
 
+          if (-not (Test-Path "Tools\FFmpeg\ffmpeg.exe")) {
+              throw "FFmpeg.exe was not installed."
+          }
+
       - name: Run Scenario with recording
         shell: pwsh
         run: |
@@ -62,7 +67,7 @@ jobs:
           $videoPath = Join-Path $PWD "ScenarioVideo\ScenarioRun.mp4"
 
           $startInfo = New-Object System.Diagnostics.ProcessStartInfo
-          $startInfo.FileName = "ffmpeg"
+          $startInfo.FileName = (Resolve-Path ".\Tools\FFmpeg\ffmpeg.exe").Path
           $startInfo.Arguments = "-y -f gdigrab -framerate 10 -draw_mouse 1 -i desktop -c:v libx264 -preset ultrafast -pix_fmt yuv420p `"$videoPath`""
           $startInfo.UseShellExecute = $false
           $startInfo.RedirectStandardInput = $true

@@ -509,6 +509,18 @@ jobs:
           Write-Host "Candidate $env:CANDIDATE_ID rejected."
           Write-Host "Benchmark data was preserved."
 
+      - name: Checkout FFmpeg installation tools
+        if: steps.selection.outputs.selected == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: Script/Result/WorkflowTools
+          sparse-checkout: |
+            Script/Recording/InstallFFmpeg.ps1
+            Tools/7za.exe
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Install FFmpeg
         id: install_ffmpeg
         if: steps.selection.outputs.selected == 'true'
@@ -516,62 +528,10 @@ jobs:
         timeout-minutes: 5
         shell: pwsh
         run: |
-          $ErrorActionPreference = "Stop"
-          $timer = [System.Diagnostics.Stopwatch]::StartNew()
-
-          try {
-
-              $ffmpegUrl = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-win64-gpl-9.0.zip"
-
-              $expectedHash = "693f3e224bc184b40524a62ca47526cfebaf2504414021b92fe75f677ad868b9"
-
-              $ffmpegDirectory = Join-Path $PWD "Tools\FFmpeg"
-              $archivePath = Join-Path $env:RUNNER_TEMP "ffmpeg.zip"
-              $extractDirectory = Join-Path $env:RUNNER_TEMP "ffmpeg-extracted"
-
-              New-Item -ItemType Directory -Force -Path $ffmpegDirectory | Out-Null
-
-              Invoke-WebRequest -Uri $ffmpegUrl -OutFile $archivePath
-
-              $actualHash = (Get-FileHash -Path $archivePath -Algorithm SHA256).Hash
-
-              if ($actualHash -ne $expectedHash) {
-                  throw "FFmpeg archive SHA256 mismatch."
-              }
-
-              Expand-Archive -Path $archivePath -DestinationPath $extractDirectory -Force
-
-              $ffmpegExecutable = Get-ChildItem -Path $extractDirectory -Filter "ffmpeg.exe" -Recurse -File |
-                  Select-Object -First 1
-
-              if ($null -eq $ffmpegExecutable) {
-                  throw "FFmpeg executable was not found in the archive."
-              }
-
-              Copy-Item $ffmpegExecutable.FullName (Join-Path $ffmpegDirectory "ffmpeg.exe")
-
-              $installedFFmpeg = Join-Path $ffmpegDirectory "ffmpeg.exe"
-
-              if (-not (Test-Path $installedFFmpeg)) {
-                  throw "FFmpeg installation failed."
-              }
-
-              $versionOutput = & $installedFFmpeg -version
-
-              if ($LASTEXITCODE -ne 0) {
-                  throw "FFmpeg verification failed."
-              }
-
-              Write-Host ($versionOutput | Select-Object -First 1)
-              Write-Host "FFmpeg installation completed."
-          }
-          finally {
-              $timer.Stop()
-              Write-Host (
-                  "[Timing] FFmpegInstall: {0:N2} ms" -f
-                  $timer.Elapsed.TotalMilliseconds
-              )
-          }
+          & ".\Script\Result\WorkflowTools\Script\Recording\InstallFFmpeg.ps1" `
+              -SevenZipPath ".\Script\Result\WorkflowTools\Tools\7za.exe" `
+              -DestinationDirectory ".\Tools\FFmpeg" `
+              -WorkDirectory ".\Script\Result\FFmpegInstall"
 
       - name: Download build binaries
         id: download_build
