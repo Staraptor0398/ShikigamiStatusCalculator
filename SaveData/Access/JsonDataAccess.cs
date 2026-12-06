@@ -10,7 +10,54 @@ namespace SaveData.Access
 	{
 		public static void Save<T>(string path, T data)
 		{
-			File.WriteAllText(path, JsonSerializer.Write(data), new UTF8Encoding(false));
+			string json = JsonSerializer.Write(data);
+			byte[] bytes = new UTF8Encoding(false).GetBytes(json);
+
+			string destinationPath = Path.GetFullPath(path);
+			string directoryPath = Path.GetDirectoryName(destinationPath);
+			string temporaryPath = Path.Combine(
+				directoryPath,
+				$".savedata-{Guid.NewGuid():N}.tmp");
+
+			bool temporaryFileCreated = false;
+			bool replacementStarted = false;
+
+			try
+			{
+				using (var stream = new FileStream(
+					temporaryPath,
+					FileMode.CreateNew,
+					FileAccess.Write,
+					FileShare.None))
+				{
+					temporaryFileCreated = true;
+
+					stream.Write(bytes, 0, bytes.Length);
+					stream.Flush(true);
+				}
+
+				if (File.Exists(destinationPath))
+				{
+					replacementStarted = true;
+					File.Replace(temporaryPath, destinationPath, null);
+				}
+				else
+				{
+					File.Move(temporaryPath, destinationPath);
+				}
+			}
+			catch
+			{
+				// 置換失敗後に保存先が確認できない場合は、
+				// 復旧に使用できるよう一時ファイルを残す。
+				if (temporaryFileCreated &&
+					(!replacementStarted || File.Exists(destinationPath)))
+				{
+					tryDeleteTemporaryFile(temporaryPath);
+				}
+
+				throw;
+			}
 		}
 
 		public static T Load<T>(string path)
@@ -43,6 +90,26 @@ namespace SaveData.Access
 			using (track?.Invoke("SaveData.Json.Deserialize"))
 			{
 				return (T)JsonObjectConverter.ConvertTo(JsonParser.Parse(json), typeof(T));
+			}
+		}
+
+		private static void tryDeleteTemporaryFile(string path)
+		{
+			try
+			{
+				File.Delete(path);
+			}
+			catch (IOException)
+			{
+				// 保存失敗時の元の例外を維持する。
+			}
+			catch (UnauthorizedAccessException)
+			{
+				// 保存失敗時の元の例外を維持する。
+			}
+			catch (System.Security.SecurityException)
+			{
+				// 保存失敗時の元の例外を維持する。
 			}
 		}
 	}
