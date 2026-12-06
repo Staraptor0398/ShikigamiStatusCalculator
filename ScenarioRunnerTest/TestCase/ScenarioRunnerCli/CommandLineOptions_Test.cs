@@ -13,6 +13,7 @@ namespace ScenarioRunnerTest.TestCase.ScenarioRunnerCli
 
 			Assert.IsTrue(actual.ShowCapabilities);
 			Assert.IsFalse(actual.ShowHelp);
+			Assert.IsFalse(actual.ValidateOnly);
 			Assert.IsNull(actual.ScenarioPath);
 			Assert.IsNull(actual.ScenarioDirectoryPath);
 			Assert.IsNull(actual.GuiExecutablePath);
@@ -46,9 +47,11 @@ namespace ScenarioRunnerTest.TestCase.ScenarioRunnerCli
 			Assert.AreEqual("scenario.scenario", runOptions.ScenarioPath);
 			Assert.AreEqual("Gui.exe", runOptions.GuiExecutablePath);
 			Assert.IsFalse(runOptions.ShowCapabilities);
+			Assert.IsFalse(runOptions.ValidateOnly);
 			Assert.AreEqual("scenarios", directoryOptions.ScenarioDirectoryPath);
 			Assert.AreEqual("Gui.exe", directoryOptions.GuiExecutablePath);
 			Assert.IsFalse(directoryOptions.ShowCapabilities);
+			Assert.IsFalse(directoryOptions.ValidateOnly);
 		}
 
 		[TestMethod]
@@ -59,8 +62,9 @@ namespace ScenarioRunnerTest.TestCase.ScenarioRunnerCli
 
 			Assert.IsTrue(longHelp.ShowHelp);
 			Assert.IsFalse(longHelp.ShowCapabilities);
+			Assert.IsFalse(longHelp.ValidateOnly);
 			Assert.IsTrue(shortHelp.ShowHelp);
-			Assert.IsFalse(shortHelp.ShowCapabilities);
+			Assert.IsFalse(shortHelp.ValidateOnly);
 		}
 
 		[TestMethod]
@@ -74,6 +78,85 @@ namespace ScenarioRunnerTest.TestCase.ScenarioRunnerCli
 			Assert.ThrowsExactly<ArgumentException>(() => CommandLineOptions.Parse(new[] { "--gui-path" }));
 			Assert.ThrowsExactly<ArgumentException>(() => CommandLineOptions.Parse(new[] { "--run", "scenario.scenario", "--run-directory", "scenarios" }));
 			Assert.ThrowsExactly<ArgumentException>(() => CommandLineOptions.Parse(new[] { "--gui-path", "Gui.exe" }));
+		}
+
+		[TestMethod]
+		public void Parse_ValidateSetsOnlyScenarioPathAndValidationMode()
+		{
+			CommandLineOptions actual = CommandLineOptions.Parse(new[] { "--validate", @".\Scenario Files\Valid.scenario" });
+
+			Assert.AreEqual(@".\Scenario Files\Valid.scenario", actual.ScenarioPath);
+			Assert.IsNull(actual.ScenarioDirectoryPath);
+			Assert.IsNull(actual.GuiExecutablePath);
+			Assert.IsFalse(actual.ShowHelp);
+			Assert.IsFalse(actual.ShowCapabilities);
+			Assert.IsTrue(actual.ValidateOnly);
+		}
+
+		[TestMethod]
+		public void Parse_ValidateDirectorySetsOnlyDirectoryPathAndValidationMode()
+		{
+			CommandLineOptions actual = CommandLineOptions.Parse(new[] { "--validate-directory", @"C:\Scenario Files" });
+
+			Assert.IsNull(actual.ScenarioPath);
+			Assert.AreEqual(@"C:\Scenario Files", actual.ScenarioDirectoryPath);
+			Assert.IsNull(actual.GuiExecutablePath);
+			Assert.IsFalse(actual.ShowHelp);
+			Assert.IsFalse(actual.ShowCapabilities);
+			Assert.IsTrue(actual.ValidateOnly);
+		}
+
+		[TestMethod]
+		public void Parse_ValidationRejectsMissingOrInvalidPathArguments()
+		{
+			foreach (string option in new[] { "--validate", "--validate-directory" })
+			{
+				Assert.ThrowsExactly<ArgumentException>(() => CommandLineOptions.Parse(new[] { option }));
+
+				string[] invalidPaths =
+				{
+					null!, string.Empty, " ", "\t", "--run", "--run-directory", "--gui-path",
+					"--validate", "--validate-directory", "--capabilities", "--help", "-h", "--unknown"
+				};
+
+				foreach (string path in invalidPaths)
+				{
+					Assert.ThrowsExactly<ArgumentException>(() => CommandLineOptions.Parse(new[] { option, path }));
+				}
+
+				CommandLineOptions actual = CommandLineOptions.Parse(new[] { option, @".\-Example" });
+				Assert.IsTrue(actual.ValidateOnly);
+				Assert.AreEqual(@".\-Example", actual.ScenarioPath ?? actual.ScenarioDirectoryPath);
+			}
+		}
+
+		[TestMethod]
+		public void Parse_ValidationRejectsCombinedAndDuplicateOptions()
+		{
+			string[][] otherArguments =
+			{
+				new[] { "--run", "scenario.scenario" },
+				new[] { "--run-directory", "scenarios" },
+				new[] { "--gui-path", "Gui.exe" },
+				new[] { "--validate", "other.scenario" },
+				new[] { "--validate-directory", "other" },
+				new[] { "--capabilities" },
+				new[] { "--help" },
+				new[] { "-h" },
+				new[] { "--unknown" },
+				new[] { "extra" }
+			};
+
+			foreach (string option in new[] { "--validate", "--validate-directory" })
+			{
+				string[] validationArguments = { option, "target" };
+
+				foreach (string[] arguments in otherArguments)
+				{
+					Assert.ThrowsExactly<ArgumentException>(() => CommandLineOptions.Parse(validationArguments.Concat(arguments).ToArray()));
+					Assert.ThrowsExactly<ArgumentException>(() => CommandLineOptions.Parse(arguments.Concat(validationArguments).ToArray()));
+				}
+			}
 		}
 	}
 }
