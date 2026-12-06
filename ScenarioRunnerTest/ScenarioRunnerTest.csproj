@@ -13,7 +13,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\ScenarioRunner.Engine\ScenarioRunner.Engine.csproj" />
+    <ProjectReference Include="..\ScenarioRunnerCli\ScenarioRunnerCli.csproj" />
   </ItemGroup>
 
   <ItemGroup>
