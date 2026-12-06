@@ -87,7 +87,7 @@ try {
 
     $stageTimer.Restart()
     if ([System.IO.File]::Exists($installedFFmpeg)) {
-        [System.IO.File]::Replace($stagedFFmpeg, $installedFFmpeg, $null)
+        [System.IO.File]::Replace($stagedFFmpeg, $installedFFmpeg, [NullString]::Value)
     }
     else {
         [System.IO.File]::Move($stagedFFmpeg, $installedFFmpeg)
