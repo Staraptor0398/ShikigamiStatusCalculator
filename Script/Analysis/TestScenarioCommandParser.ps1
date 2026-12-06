@@ -159,6 +159,8 @@ Invoke-Test 'Command type recognizes longest matching prefix' {
     Assert-Equal 'CHECK CALC DETAIL' (Get-ScenarioCommandType 'CHECK CALC DETAIL "x"') 'detail'
     Assert-Equal 'CHECK CALC' (Get-ScenarioCommandType 'CHECK CALC') 'calc check'
     Assert-Equal 'CALCULATE' (Get-ScenarioCommandType 'CALCULATE') 'calculate'
+    Assert-Equal 'SELECT SHIKIGAMI' (Get-ScenarioCommandType 'SELECT SHIKIGAMI "x"') 'legacy select alias'
+    Assert-Equal 'CHECK CALCULATION' (Get-ScenarioCommandType 'CHECK CALCULATION') 'legacy calculation alias'
     Assert-Equal 'CALC' (Get-ScenarioCommandType 'CALC') 'calc'
 }
 
@@ -174,6 +176,106 @@ Invoke-Test 'Command type requires a complete prefix token' {
     Assert-Equal 'UNKNOWN' (Get-ScenarioCommandType 'CALCULATEX') 'suffix'
     Assert-Equal 'UNKNOWN' (Get-ScenarioCommandType 'CHECK CALCX') 'suffix'
     Assert-Equal 'CALCULATE' (Get-ScenarioCommandType 'CALCULATE "arg"') 'space separated argument'
+    Assert-Equal 'CALC' (Get-ScenarioCommandType "CALC`targ") 'tab separated argument'
+    Assert-Equal 'UNKNOWN' (Get-ScenarioCommandType 'calc') 'case-sensitive keyword'
+}
+
+Invoke-Test 'Every ScenarioCommandType maps from current DSL syntax' {
+    $commandCases = @(
+        [pscustomobject]@{ EnumName = 'LAUNCH_GUI'; Text = 'LAUNCH GUI'; Type = 'LAUNCH GUI' }
+        [pscustomobject]@{ EnumName = 'OPEN_GUI'; Text = 'OPEN GUI'; Type = 'OPEN GUI' }
+        [pscustomobject]@{ EnumName = 'CLOSE_GUI'; Text = 'CLOSE GUI'; Type = 'CLOSE GUI' }
+        [pscustomobject]@{ EnumName = 'CLOSE_DIALOG'; Text = 'CLOSE DIALOG'; Type = 'CLOSE DIALOG' }
+        [pscustomobject]@{ EnumName = 'OPEN_CLEAR_DIALOG'; Text = 'OPEN CLEAR DIALOG'; Type = 'OPEN CLEAR DIALOG' }
+        [pscustomobject]@{ EnumName = 'CONFIRM_DIALOG'; Text = 'CONFIRM DIALOG'; Type = 'CONFIRM DIALOG' }
+        [pscustomobject]@{ EnumName = 'CANCEL_DIALOG'; Text = 'CANCEL DIALOG'; Type = 'CANCEL DIALOG' }
+        [pscustomobject]@{ EnumName = 'OPEN_CALC_DETAIL'; Text = 'OPEN CALC DETAIL'; Type = 'OPEN CALC DETAIL' }
+        [pscustomobject]@{ EnumName = 'CLOSE_CALC_DETAIL'; Text = 'CLOSE CALC DETAIL'; Type = 'CLOSE CALC DETAIL' }
+        [pscustomobject]@{ EnumName = 'OPEN_SHIKIGAMI_REGISTER'; Text = 'OPEN SHIKIGAMI REGISTER'; Type = 'OPEN SHIKIGAMI REGISTER' }
+        [pscustomobject]@{ EnumName = 'OPEN_SHIKIGAMI_EDIT'; Text = 'OPEN SHIKIGAMI EDIT'; Type = 'OPEN SHIKIGAMI EDIT' }
+        [pscustomobject]@{ EnumName = 'SELECT_SHIKIGAMI'; Text = 'SEL SHIKIGAMI "x"'; Type = 'SEL SHIKIGAMI' }
+        [pscustomobject]@{ EnumName = 'SELECT_RARITY'; Text = 'SEL RARITY "SSR"'; Type = 'SEL RARITY' }
+        [pscustomobject]@{ EnumName = 'SELECT_SET_EFFECT_MODE'; Text = 'SEL SET EFFECT MODE 6'; Type = 'SEL SET EFFECT MODE' }
+        [pscustomobject]@{ EnumName = 'REGISTER_SHIKIGAMI'; Text = 'REGISTER SHIKIGAMI "x"'; Type = 'REGISTER SHIKIGAMI' }
+        [pscustomobject]@{ EnumName = 'EDIT_SHIKIGAMI'; Text = 'EDIT SHIKIGAMI "x"'; Type = 'EDIT SHIKIGAMI' }
+        [pscustomobject]@{ EnumName = 'EQUIP_MITAMA'; Text = 'EQUIP MITAMA MAIN 2 "x"'; Type = 'EQUIP MITAMA' }
+        [pscustomobject]@{ EnumName = 'LOAD_MITAMA'; Text = 'LOAD MITAMA "x"'; Type = 'LOAD MITAMA' }
+        [pscustomobject]@{ EnumName = 'LOAD_BUILD'; Text = 'LOAD BUILD "x"'; Type = 'LOAD BUILD' }
+        [pscustomobject]@{ EnumName = 'TRY_LOAD_MITAMA'; Text = 'TRY LOAD MITAMA "x"'; Type = 'TRY LOAD MITAMA' }
+        [pscustomobject]@{ EnumName = 'TRY_LOAD_BUILD'; Text = 'TRY LOAD BUILD "x"'; Type = 'TRY LOAD BUILD' }
+        [pscustomobject]@{ EnumName = 'COMPARE_SNAPSHOT'; Text = 'COMPARE SNAPSHOT "a" "b"'; Type = 'COMPARE SNAPSHOT' }
+        [pscustomobject]@{ EnumName = 'SAVE_MITAMA'; Text = 'SAVE MITAMA "x"'; Type = 'SAVE MITAMA' }
+        [pscustomobject]@{ EnumName = 'SAVE_BUILD'; Text = 'SAVE BUILD "x"'; Type = 'SAVE BUILD' }
+        [pscustomobject]@{ EnumName = 'SAVE_SNAPSHOT'; Text = 'SAVE SNAPSHOT "x"'; Type = 'SAVE SNAPSHOT' }
+        [pscustomobject]@{ EnumName = 'LOAD_SAVED_MITAMA'; Text = 'LOAD SAVED MITAMA "x"'; Type = 'LOAD SAVED MITAMA' }
+        [pscustomobject]@{ EnumName = 'LOAD_SAVED_BUILD'; Text = 'LOAD SAVED BUILD "x"'; Type = 'LOAD SAVED BUILD' }
+        [pscustomobject]@{ EnumName = 'COMPARE_SAVED_SNAPSHOT'; Text = 'COMPARE SAVED SNAPSHOT "a" "b"'; Type = 'COMPARE SAVED SNAPSHOT' }
+        [pscustomobject]@{ EnumName = 'CALCULATE'; Text = 'CALC'; Type = 'CALC' }
+        [pscustomobject]@{ EnumName = 'CLEAR'; Text = 'CLEAR'; Type = 'CLEAR' }
+        [pscustomobject]@{ EnumName = 'CLEAR_SHIKIGAMI'; Text = 'CLEAR SHIKIGAMI'; Type = 'CLEAR SHIKIGAMI' }
+        [pscustomobject]@{ EnumName = 'RELOAD_SHIKIGAMI'; Text = 'RELOAD SHIKIGAMI'; Type = 'RELOAD SHIKIGAMI' }
+        [pscustomobject]@{ EnumName = 'BREAK_SHIKIGAMI_HEADER'; Text = 'BREAK SHIKIGAMI HEADER'; Type = 'BREAK SHIKIGAMI HEADER' }
+        [pscustomobject]@{ EnumName = 'REMOVE_SHIKIGAMI'; Text = 'REMOVE SHIKIGAMI "x"'; Type = 'REMOVE SHIKIGAMI' }
+        [pscustomobject]@{ EnumName = 'CREATE_SHIKIGAMI_BACKUP'; Text = 'CREATE SHIKIGAMI BACKUP'; Type = 'CREATE SHIKIGAMI BACKUP' }
+        [pscustomobject]@{ EnumName = 'RECOVER_SHIKIGAMI'; Text = 'RECOVER SHIKIGAMI'; Type = 'RECOVER SHIKIGAMI' }
+        [pscustomobject]@{ EnumName = 'CHECK_CALCULATION'; Text = 'CHECK CALC'; Type = 'CHECK CALC' }
+        [pscustomobject]@{ EnumName = 'CHECK_CALC_DETAIL'; Text = 'CHECK CALC DETAIL'; Type = 'CHECK CALC DETAIL' }
+        [pscustomobject]@{ EnumName = 'CAPTURE_CALC_DETAIL'; Text = 'CAPTURE CALC DETAIL'; Type = 'CAPTURE CALC DETAIL' }
+        [pscustomobject]@{ EnumName = 'CHECK_CALC_DETAIL_UNCHANGED'; Text = 'CHECK CALC DETAIL UNCHANGED'; Type = 'CHECK CALC DETAIL UNCHANGED' }
+        [pscustomobject]@{ EnumName = 'CAPTURE_INPUT'; Text = 'CAPTURE INPUT'; Type = 'CAPTURE INPUT' }
+        [pscustomobject]@{ EnumName = 'CHECK_INPUT_UNCHANGED'; Text = 'CHECK INPUT UNCHANGED'; Type = 'CHECK INPUT UNCHANGED' }
+        [pscustomobject]@{ EnumName = 'CHECK_SAVEDATA_LEVEL'; Text = 'CHECK SAVEDATA LEVEL 1'; Type = 'CHECK SAVEDATA LEVEL' }
+        [pscustomobject]@{ EnumName = 'CHECK_CLEARED'; Text = 'CHECK CLEARED'; Type = 'CHECK CLEARED' }
+        [pscustomobject]@{ EnumName = 'CHECK_SHIKIGAMI'; Text = 'CHECK SHIKIGAMI'; Type = 'CHECK SHIKIGAMI' }
+        [pscustomobject]@{ EnumName = 'CHECK_RARITY'; Text = 'CHECK RARITY "SSR"'; Type = 'CHECK RARITY' }
+        [pscustomobject]@{ EnumName = 'CHECK_SET_EFFECT_MODE'; Text = 'CHECK SET EFFECT MODE 6'; Type = 'CHECK SET EFFECT MODE' }
+        [pscustomobject]@{ EnumName = 'CHECK_SHIKIGAMI_LIST'; Text = 'CHECK SHIKIGAMI LIST "ALL"'; Type = 'CHECK SHIKIGAMI LIST' }
+        [pscustomobject]@{ EnumName = 'CHECK_SHIKIGAMI_SELECTION'; Text = 'CHECK SHIKIGAMI SELECTION "x"'; Type = 'CHECK SHIKIGAMI SELECTION' }
+        [pscustomobject]@{ EnumName = 'CHECK_SHIKIGAMI_SELECTION_NONE'; Text = 'CHECK SHIKIGAMI SELECTION NONE'; Type = 'CHECK SHIKIGAMI SELECTION NONE' }
+        [pscustomobject]@{ EnumName = 'CHECK_DIALOG'; Text = 'CHECK DIALOG "x"'; Type = 'CHECK DIALOG' }
+        [pscustomobject]@{ EnumName = 'CHECK_SNAPSHOT_COMPARISON'; Text = 'CHECK SNAPSHOT COMPARISON "a" "b"'; Type = 'CHECK SNAPSHOT COMPARISON' }
+        [pscustomobject]@{ EnumName = 'WAIT_SHIKIGAMI_AUTO_REPAIR'; Text = 'WAIT SHIKIGAMI AUTO REPAIR'; Type = 'WAIT SHIKIGAMI AUTO REPAIR' }
+    )
+    $enumPath = Join-Path $PSScriptRoot '..\..\ScenarioRunner.Engine\ScenarioFormat\ScenarioCommandType.cs'
+    if (-not (Test-Path -LiteralPath $enumPath -PathType Leaf)) {
+        throw "ScenarioCommandType.cs not found: $enumPath"
+    }
+    $enumSource = [System.IO.File]::ReadAllText($enumPath)
+    $enumBlock = [regex]::Match($enumSource, '(?s)public enum ScenarioCommandType\s*\{(?<members>[^}]*)\}')
+    if (-not $enumBlock.Success) { throw 'ScenarioCommandType enum declaration was not found' }
+    $sourceNames = @([regex]::Matches($enumBlock.Groups['members'].Value, '(?m)^\s*([A-Z][A-Z0-9_]*)\s*,?\s*$') |
+        ForEach-Object { $_.Groups[1].Value } | Sort-Object)
+    $testNames = @($commandCases | ForEach-Object { $_.EnumName } | Sort-Object)
+    Assert-Equal ($sourceNames -join ',') ($testNames -join ',') 'enum coverage manifest'
+
+    foreach ($case in $commandCases) {
+        Assert-Equal $case.Type (Get-ScenarioCommandType $case.Text) $case.EnumName
+    }
+}
+
+Invoke-Test 'New command types flow from START and PASS into CommandDetails' {
+    $newCommands = @(
+        [pscustomobject]@{ Text = 'SEL SET EFFECT MODE 6'; Type = 'SEL SET EFFECT MODE' }
+        [pscustomobject]@{ Text = 'CHECK SET EFFECT MODE 6'; Type = 'CHECK SET EFFECT MODE' }
+        [pscustomobject]@{ Text = 'SEL SET EFFECT MODE 2'; Type = 'SEL SET EFFECT MODE' }
+        [pscustomobject]@{ Text = 'CHECK SET EFFECT MODE 2'; Type = 'CHECK SET EFFECT MODE' }
+        [pscustomobject]@{ Text = 'CHECK SHIKIGAMI SELECTION NONE'; Type = 'CHECK SHIKIGAMI SELECTION NONE' }
+    )
+    $s = New-TestState
+    $lineNumber = 1
+    foreach ($command in $newCommands) {
+        Add-Step $s '01:00:00.000' $lineNumber $command.Text 'START'
+        Add-Step $s '01:00:00.010' $lineNumber $command.Text 'PASS'
+        Assert-Equal $command.Type $s.CommandDetails[$lineNumber - 1].CommandType "$($command.Text) CommandType"
+        $lineNumber++
+    }
+    Assert-Count $newCommands.Count $s.CommandDetails 'new command rows'
+}
+
+Invoke-Test 'Selection NONE classification follows C# token and quote rules' {
+    Assert-Equal 'CHECK SHIKIGAMI SELECTION NONE' (Get-ScenarioCommandType 'CHECK SHIKIGAMI SELECTION NONE') 'unquoted terminal NONE'
+    Assert-Equal 'CHECK SHIKIGAMI SELECTION' (Get-ScenarioCommandType 'CHECK SHIKIGAMI SELECTION "NONE"') 'quoted NONE'
+    Assert-Equal 'CHECK SHIKIGAMI SELECTION' (Get-ScenarioCommandType 'CHECK SHIKIGAMI SELECTION NONE "x"') 'NONE with another argument'
 }
 
 Invoke-Test 'Irrelevant timing and malformed lines are ignored' {
