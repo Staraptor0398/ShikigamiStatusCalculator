@@ -27,7 +27,7 @@
 | `Gui.Converter.MitamaSetConverter` | `MitamaSetInputModel`から`MitamaSetSaveData` / `MitamaSetDto`相当データへの変換。通常のSaveData保存では`ToSaveData(MitamaSetInputModel)`を使用し、モードを文字列へ変換する |
 | `Gui.Converter.StatusConverter` | `StatusDto`から`StatusSaveData`への変換（CalculationSnapshotの`MitamaStatus`/`FinalStatus`生成に使用） |
 | `SaveData.Access.SaveDataAccess` | 種別別の`SaveDataFile<T>`生成（`Version` + `Data`）と`JsonDataAccess.Save()`呼び出し |
-| `SaveData.Access.JsonDataAccess` | `JsonSerializer.Write()`結果のUTF-8（BOMなし）ファイル書き込み |
+| `SaveData.Access.JsonDataAccess` | `JsonSerializer.Write()`結果のUTF-8（BOMなし）への変換、一時ファイルへの書き込み、保存先ファイルの新規作成・置換、失敗時の一時ファイル管理 |
 | `SaveData.Serialization.JsonSerializer` | オブジェクトからJSON文字列を生成。ネスト上限や数値/文字列制約違反時は例外を送出し得る |
 | `SaveData.Definition.SaveDataVersionDefinition` | 種別別の現行保存Version（MitamaSet / Build / CalculationSnapshotはいずれもVersion 3） |
 | `SaveData.Model.File.SaveDataFile<T>` | 保存ファイルのルート構造。`Version`と`Data`を保持する |
@@ -242,13 +242,41 @@ CalculationSnapshot保存可否は保持計算結果とDirty状態に依存す�
 
 ### 8.2 シリアライズとファイル書き込み
 
-- `JsonDataAccess.Save<T>(path, data)`は`JsonSerializer.Write(data)`でJSON文字列を生成し、その結果を`File.WriteAllText(path, json, new UTF8Encoding(false))`で書き込む。
-- 文字エンコードはUTF-8（BOMなし）である。
-- `JsonSerializer.Write()`は、ネストが128段を超える場合、`NaN`/`Infinity`を含む数値、未ペアのサロゲート文字列などを検出した場合に例外を送出し得る。
+`JsonDataAccess.Save<T>(path, data)`は、保存先ファイルへの直接書き込みを行わず、以下の手順で保存する。
 
-### 8.3 上書き時の動作と例外伝播
+1. `JsonSerializer.Write(data)`でJSON文字列を生成する。
+2. JSON文字列をUTF-8（BOMなし）のバイト配列に変換する。
+3. `Path.GetFullPath(path)`で保存先の絶対パスを取得する。
+4. 保存先と同一ディレクトリに、GUIDを使用した一時ファイルパス（`.savedata-<GUID>.tmp`）を生成する。
+5. `FileMode.CreateNew`、`FileAccess.Write`、`FileShare.None`を指定して一時ファイルを作成する。
+6. 一時ファイルへバイト配列を書き込み、`FileStream.Flush(true)`で中間ファイルバッファのフラッシュを要求する。
+7. `FileStream`を破棄して一時ファイルを閉じる。
+8. 保存先ファイルの存在有無に応じて、新規作成または置換を行う。
 
-保存先に同名ファイルが存在する場合、`File.WriteAllText`により上書き書き込みが行われる。`JsonSerializer.Write()`、`JsonDataAccess.Save()`、`File.WriteAllText`で発生した例外は`SaveDataAccess`内で捕捉・変換されず、そのまま呼び出し元（`SaveDataSaveFunction`、`MainForm`）へ伝播する。
+`FileMode.CreateNew`を使用するため、生成した一時ファイルパスに既存ファイルが存在する場合、そのファイルを上書きしない。
+
+`JsonSerializer.Write()`は、ネストが128段を超える場合、`NaN`/`Infinity`を含む数値、未ペアのサロゲート文字列などを検出した場合に例外を送出し得る。
+
+シリアライズおよびバイト配列への変換は、一時ファイルの作成前に実行する。
+
+### 8.3 保存先ファイルの新規作成・置換と例外伝播
+
+一時ファイルへの書き込み、フラッシュおよびクローズが完了した後、`File.Exists()`で保存先ファイルの存在有無を確認する。
+
+| 保存先ファイルの状態 | 使用するAPI | 動作 |
+|---|---|---|
+| 存在しない | `File.Move()` | 一時ファイルを保存先パスへ移動する |
+| 存在する | `File.Replace()` | 一時ファイルで既存ファイルを置換する |
+
+`File.Replace()`のバックアップファイルパスには`null`を指定し、恒久的なバックアップファイルは生成しない。
+
+保存先の存在確認から新規作成・置換までの間に、他のプロセスによって保存先の状態が変化する可能性がある。この場合の競合解消や再試行は行わない。
+
+新規作成・置換に失敗した場合、保存先ファイルの削除や直接上書きへのFallbackは行わない。
+
+`JsonDataAccess.Save()`は、保存処理中に例外が発生した場合、必要に応じて一時ファイルの削除を試行した後、例外を再送出する。
+
+保存処理の例外は`SaveDataAccess`内で捕捉・変換されず、呼び出し元（`SaveDataSaveFunction`、`MainForm`）へ伝播する。
 
 ## 9. 保存失敗時の扱い
 
@@ -259,7 +287,7 @@ CalculationSnapshot保存可否は保持計算結果とDirty状態に依存す�
 | 事前条件エラー | `SaveDataSaveFunction.Save()` | ファイルパス空/空白、未対応保存種別、Build/Snapshotで式神未選択、Snapshotで保存不可 |
 | 入力モデル生成・変換時の例外 | `MitamaInputOperator.CreateInputModel()`、各Converter、CalculationSnapshotのデータ組み立て | 入力モデル生成や変換、保存データ生成に伴う例外。`LastCalculationResult`が`null`の状態でSnapshotデータ生成に到達した場合なども含まれ得るが、通常は事前検証で拒否される |
 | JSONシリアライズ時の例外 | `JsonSerializer.Write()` | ネスト超過、数値表現不可、文字列の不正サロゲートなど |
-| ファイル書き込み時の例外 | `JsonDataAccess.Save()` / `File.WriteAllText` | パス不正、アクセス権限不足、I/Oエラーなど |
+| ファイル保存時の例外 | `JsonDataAccess.Save()` / `FileStream` / `File.Move()` / `File.Replace()` | パス不正、アクセス権限不足、一時ファイル作成失敗、書き込み・フラッシュ失敗、ファイルロック、保存先の新規作成・置換失敗など |
 
 上記は発生箇所の整理であり、すべての例外型や原因を網羅するものではない。
 
@@ -271,9 +299,33 @@ CalculationSnapshot保存可否は保持計算結果とDirty状態に依存す�
 
 ### 9.3 保存ファイル状態の保証範囲
 
-JSON保存は`JsonSerializer.Write()`の結果を`File.WriteAllText`で直接書き込む方式である。一時ファイルへの書き込み後の置換、`ReplaceFileW`、明示的なバックアップ復元、明示的なロールバックは実装されていない。
+JSON保存は、保存先と同一ディレクトリの一時ファイルへ全データを書き込み、フラッシュおよびクローズが完了した後に、保存先ファイルの新規作成または置換を行う方式である。
 
-このため、書き込み失敗時に旧ファイル内容が保持されること、保存先ファイルが必ず破損すること、または必ず復元可能であることは、現行実装から保証できない。失敗時の保存先ファイル状態は、失敗箇所・ファイルシステム・既存ファイル有無等に依存し得るため、本書では断定しない。
+保存先ファイルへの直接書き込みを行わないため、一時ファイルへの書き込み中に失敗した場合、既存の保存先ファイルを変更しない。
+
+保存処理中に例外が発生した場合の一時ファイルの扱いは以下のとおりである。
+
+| 失敗時の状態 | 一時ファイルの扱い |
+|---|---|
+| 一時ファイルの作成前、または作成完了を確認できない場合 | 削除処理を行わない |
+| 一時ファイル作成後、既存ファイルの置換開始前に失敗した場合 | 削除を試行する |
+| 既存ファイルの置換に失敗し、保存先ファイルの存在を確認できる場合 | 削除を試行する |
+| 既存ファイルの置換に失敗し、保存先ファイルの存在を確認できない場合 | 復旧に使用できる可能性を考慮し、削除処理を行わない |
+
+一時ファイルの削除時に`IOException`、`UnauthorizedAccessException`または`SecurityException`が発生した場合は捕捉し、保存処理で発生した元の例外を維持する。
+
+本方式は、既存ファイルへの直接上書きによるデータ破損リスクを低減するものである。
+
+ただし、以下は保証しない。
+
+- すべてのファイルシステムにおける置換操作の原子性。
+- あらゆる置換失敗時における旧ファイル内容の保持。
+- プロセス強制終了時における一時ファイルの削除。
+- 電源断やストレージ障害に対する完全な永続性。
+- 複数プロセスによる同時保存の排他制御。
+- 残留した一時ファイルからの自動復旧。
+
+`FileStream.Flush(true)`によるフラッシュ要求は、電源断等に対する保存データの完全な永続性を保証するものではない。
 
 ## 10. ログ・ユーザー通知
 

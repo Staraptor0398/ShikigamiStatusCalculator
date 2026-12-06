@@ -17,6 +17,7 @@ participant "SaveDataAccess" as SaveDataAccess
 participant "JsonDataAccess" as JsonDataAccess
 participant "JsonSerializer" as JsonSerializer
 
+database "一時ファイル" as TemporaryFile
 database "JSONファイル" as JsonFile
 
 User -> MainForm : 保存ボタン押下
@@ -99,16 +100,40 @@ else OK
       JsonDataAccess -> JsonSerializer : Write(SaveDataFile<T>)
       JsonSerializer --> JsonDataAccess : JSON文字列
 
-      JsonDataAccess -> JsonFile : UTF-8(BOMなし)で書込\n(File.WriteAllText)
+      JsonDataAccess -> JsonDataAccess : UTF-8(BOMなし)へ変換
+      JsonDataAccess -> JsonDataAccess : 保存先絶対パス取得\n一時ファイルパス生成
+
+      JsonDataAccess -> TemporaryFile : 一時ファイル作成\n(FileMode.CreateNew)
+      JsonDataAccess -> TemporaryFile : バイト配列書込
+      JsonDataAccess -> TemporaryFile : Flush(true)
+      JsonDataAccess -> TemporaryFile : Close
+
+      JsonDataAccess -> JsonFile : File.Exists(destinationPath)
+      JsonFile --> JsonDataAccess : 存在有無
+
+      alt 保存先ファイルあり
+          JsonDataAccess -> JsonFile : File.Replace()\n一時ファイルで既存ファイルを置換
+      else 保存先ファイルなし
+          JsonDataAccess -> JsonFile : File.Move()\n一時ファイルを保存先へ移動
+      end
+
+      JsonFile --> JsonDataAccess : 保存完了
+
       note right of JsonDataAccess
-        JsonSerializer.Write()結果を直接書込
-        式神CSVのReplaceFileW方式とは異なり
-        一時ファイル置換や明示的ロールバックは行わない
-        保存失敗時のファイル状態（破損有無/旧内容残存等）は
-        実装上保証しない
+        保存先と同一ディレクトリに
+        一時ファイルを作成する。
+
+        書込・Flush・Close完了後に
+        保存先の新規作成または置換を行う。
+
+        保存失敗時は条件に応じて
+        一時ファイルの削除を試行し、
+        元の例外を再送出する。
+
+        直接上書きへのFallbackは行わない。
+        失敗時の詳細な保証範囲は
+        Markdown仕様書に委ねる。
       end note
-      JsonFile --> JsonDataAccess : 完了
-      JsonDataAccess --> SaveDataAccess : 完了
       SaveDataAccess --> SaveDataSaveFunction : 完了
       SaveDataSaveFunction --> MainForm : 正常復帰
 
