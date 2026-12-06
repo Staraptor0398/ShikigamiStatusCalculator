@@ -21,6 +21,7 @@
 | `.github/skills/document-maintenance/SKILL.md` | Markdown仕様書・設計資料の作成・更新 |
 | `.github/skills/plantuml-maintenance/SKILL.md` | PlantUMLソースと生成済みPDFの作成・更新 |
 | `.github/skills/test-coverage-audit/SKILL.md` | コードカバレッジの計測・調査・分析 |
+| `.github/skills/repository-history-review/SKILL.md` | Git履歴の横断レビュー、開発史の分析、過去の不具合・設計変更・性能改善の追跡、現行実装の残課題および開発知見の抽出 |
 
 - コードを変更する場合は、編集前にcoding-conventions Skillと`.editorconfig`を確認する。
 - ビルドやテストを実行する場合は、実行前にbuild-and-test Skillを確認する。
