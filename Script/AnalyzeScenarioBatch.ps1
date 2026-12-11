@@ -505,6 +505,7 @@ if ($nativeFileDialogDetails.Count -gt 0) {
     }
     foreach ($operation in $allFileDialogOperations) {
         if (-not $instrumentedRuns.ContainsKey($operation.RunId)) { continue }
+        if ($operation.Result -eq 'FAIL' -and $operation.Attempts -eq 0) { continue }
         $key = "$($operation.RunId)|$($operation.FileName)|$($operation.LineNumber)"
         if (-not $nativeKeys.ContainsKey($key)) {
             $validationIssues.Add("Missing FileDialogWaiter.NativeOwner detailed timing in $($operation.RunId) / $($operation.FileName), line $($operation.LineNumber)")
