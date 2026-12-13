@@ -1,15 +1,13 @@
-
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
 using FlaUI.Core.Exceptions;
 using ScenarioRunner.Automation.Definition;
 using ScenarioRunner.Automation.Waiter;
+using ScenarioRunner.Waiting;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Threading;
 
 namespace ScenarioRunner.Automation.Operator.Feature
 {
@@ -31,6 +29,8 @@ namespace ScenarioRunner.Automation.Operator.Feature
 		private static extern bool IsWindow(IntPtr hWnd);
 
 		private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+		internal delegate bool MessageBoxSearch(out Window dialog, out AutomationElement[] buttons);
 
 		[DllImport("user32.dll")]
 		[return: MarshalAs(UnmanagedType.Bool)]
@@ -508,30 +508,37 @@ namespace ScenarioRunner.Automation.Operator.Feature
 
 		private bool waitForMessageBox(GuiSession session, IntPtr mainWindowHandle, string expectedMessage, out Window dialog, out AutomationElement[] buttons)
 		{
+			TimeBudget budget = TimeBudget.Start(MESSAGE_BOX_TIMEOUT_MS);
+
+			return WaitForMessageBox(
+				(out Window foundDialog, out AutomationElement[] foundButtons) =>
+					tryFindMessageBox(session, mainWindowHandle, expectedMessage, out foundDialog, out foundButtons),
+				budget,
+				PollingWaiter.Default,
+				out dialog,
+				out buttons);
+		}
+
+		internal static bool WaitForMessageBox(MessageBoxSearch findMessageBox, TimeBudget budget, PollingWaiter waiter, out Window dialog, out AutomationElement[] buttons)
+		{
 			dialog = null;
 			buttons = null;
 
-			Stopwatch stopwatch = Stopwatch.StartNew();
+			Window foundDialog = null;
+			AutomationElement[] foundButtons = null;
 
-			do
+			bool completed = waiter.Wait(
+				() => findMessageBox(out foundDialog, out foundButtons),
+				budget,
+				MESSAGE_BOX_INTERVAL_MS);
+
+			if (completed)
 			{
-				if (tryFindMessageBox(session, mainWindowHandle, expectedMessage, out dialog, out buttons))
-				{
-					return true;
-				}
-
-				int remainingMs = MESSAGE_BOX_TIMEOUT_MS - (int)stopwatch.ElapsedMilliseconds;
-
-				if (remainingMs <= 0)
-				{
-					break;
-				}
-
-				Thread.Sleep(Math.Min(MESSAGE_BOX_INTERVAL_MS, remainingMs));
+				dialog = foundDialog;
+				buttons = foundButtons;
 			}
-			while (stopwatch.ElapsedMilliseconds < MESSAGE_BOX_TIMEOUT_MS);
 
-			return false;
+			return completed;
 		}
 
 		private bool tryFindMessageBox(GuiSession session, IntPtr mainWindowHandle, string expectedMessage, out Window dialog, out AutomationElement[] buttons)
