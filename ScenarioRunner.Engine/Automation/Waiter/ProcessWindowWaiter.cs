@@ -2,11 +2,11 @@ using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
 using FlaUI.Core.Exceptions;
 using ScenarioRunner.Log;
+using ScenarioRunner.Waiting;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Threading;
 
 namespace ScenarioRunner.Automation.Waiter
 {
@@ -230,19 +230,38 @@ namespace ScenarioRunner.Automation.Waiter
 				throw new ArgumentOutOfRangeException(nameof(intervalMs));
 			}
 
-			int elapsed = 0;
+			TimeBudget budget = TimeBudget.Start(timeoutMs);
+
+			return WaitForOwnedProcessWindow(
+				() => FindProcessWindow(session, owner, predicate, automationId),
+				budget,
+				timeoutMs,
+				intervalMs,
+				StopwatchTimeSource.Instance,
+				ThreadWaitScheduler.Instance);
+		}
+
+		internal Window WaitForOwnedProcessWindow(Func<Window> findWindow, TimeBudget budget, int timeoutMs, int intervalMs, ITimeSource timeSource, IWaitScheduler scheduler)
+		{
 			int attempts = 0;
 
 			long searchMs = 0;
-			long sleepMs = 0;
 
 			bool completed = false;
 
 			var stopwatch = Stopwatch.StartNew();
 
+			SleepTimingWaitScheduler sleepTiming = null;
+
 			try
 			{
-				while (elapsed < timeoutMs)
+				sleepTiming = new SleepTimingWaitScheduler(
+					scheduler,
+					() => stopwatch.ElapsedMilliseconds);
+
+				var waiter = new PollingWaiter(timeSource, sleepTiming);
+
+				while (!budget.IsExpired)
 				{
 					attempts++;
 
@@ -251,7 +270,7 @@ namespace ScenarioRunner.Automation.Waiter
 
 					try
 					{
-						window = FindProcessWindow(session, owner, predicate, automationId);
+						window = findWindow();
 					}
 					finally
 					{
@@ -265,18 +284,7 @@ namespace ScenarioRunner.Automation.Waiter
 						return window;
 					}
 
-					startedMs = stopwatch.ElapsedMilliseconds;
-
-					try
-					{
-						Thread.Sleep(intervalMs);
-					}
-					finally
-					{
-						sleepMs += stopwatch.ElapsedMilliseconds - startedMs;
-					}
-
-					elapsed += intervalMs;
+					waiter.WaitBeforeRetry(budget, intervalMs);
 				}
 
 				throw new InvalidOperationException($"Process window was not found within {timeoutMs} ms.");
@@ -291,7 +299,7 @@ namespace ScenarioRunner.Automation.Waiter
 					$"Attempts={attempts} " +
 					$"TotalMs={stopwatch.ElapsedMilliseconds} " +
 					$"SearchMs={searchMs} " +
-					$"SleepMs={sleepMs}");
+					$"SleepMs={sleepTiming?.SleepMilliseconds ?? 0}");
 			}
 		}
 
@@ -322,19 +330,27 @@ namespace ScenarioRunner.Automation.Waiter
 				throw new ArgumentOutOfRangeException(nameof(intervalMs));
 			}
 
-			int elapsed = 0;
+			TimeBudget budget = TimeBudget.Start(timeoutMs);
 
-			while (elapsed < timeoutMs)
+			return WaitForProcessWindow(
+				() => FindProcessWindow(session, predicate),
+				budget,
+				timeoutMs,
+				intervalMs,
+				PollingWaiter.Default);
+		}
+
+		internal Window WaitForProcessWindow(Func<Window> findWindow, TimeBudget budget, int timeoutMs, int intervalMs, PollingWaiter waiter)
+		{
+			WaitResult<Window> result = waiter.Wait(
+				findWindow,
+				window => window != null,
+				budget,
+				intervalMs);
+
+			if (result.IsSuccess)
 			{
-				Window window = FindProcessWindow(session, predicate);
-
-				if (window != null)
-				{
-					return window;
-				}
-
-				Thread.Sleep(intervalMs);
-				elapsed += intervalMs;
+				return result.Value;
 			}
 
 			throw new InvalidOperationException($"Process window was not found within {timeoutMs} ms.");
