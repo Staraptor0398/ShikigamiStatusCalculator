@@ -4,10 +4,10 @@ using ScenarioRunner.Automation.Definition;
 using ScenarioRunner.Automation.Waiter;
 using ScenarioRunner.Execution;
 using ScenarioRunner.Log;
+using ScenarioRunner.Waiting;
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Threading;
 
 namespace ScenarioRunner.Automation.Operator.Feature
 {
@@ -175,17 +175,19 @@ namespace ScenarioRunner.Automation.Operator.Feature
 
 		private void waitForEnabled(AutomationElement element)
 		{
-			int elapsed = 0;
+			TimeBudget budget = TimeBudget.Start(WAIT_TIMEOUT_MS);
 
-			while (elapsed < WAIT_TIMEOUT_MS)
+			WaitForEnabled(
+				() => element.Properties.IsEnabled.ValueOrDefault,
+				budget,
+				PollingWaiter.Default);
+		}
+
+		internal static void WaitForEnabled(Func<bool> isEnabled, TimeBudget budget, PollingWaiter waiter)
+		{
+			if (waiter.Wait(isEnabled, budget, WAIT_INTERVAL_MS))
 			{
-				if (element.Properties.IsEnabled.ValueOrDefault)
-				{
-					return;
-				}
-
-				Thread.Sleep(WAIT_INTERVAL_MS);
-				elapsed += WAIT_INTERVAL_MS;
+				return;
 			}
 
 			throw new InvalidOperationException($"Element was not enabled within {WAIT_TIMEOUT_MS} ms.");

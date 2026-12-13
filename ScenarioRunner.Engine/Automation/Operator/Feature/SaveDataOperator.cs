@@ -4,6 +4,7 @@ using ScenarioRunner.Automation.Definition;
 using ScenarioRunner.Automation.Waiter;
 using ScenarioRunner.Execution;
 using ScenarioRunner.Log;
+using ScenarioRunner.Waiting;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -431,38 +432,56 @@ namespace ScenarioRunner.Automation.Operator.Feature
 
 		private void waitForFilePath(AutomationElement filePathElement, string expectedFilePath)
 		{
-			int elapsed = 0;
+			TimeBudget budget = TimeBudget.Start(WAIT_TIMEOUT_MS);
+
+			WaitForFilePath(
+				() => mTextBoxOperator.GetText(filePathElement),
+				expectedFilePath,
+				budget,
+				PollingWaiter.Default);
+		}
+
+		internal static void WaitForFilePath(Func<string> getFilePath, string expectedFilePath, TimeBudget budget, PollingWaiter waiter)
+		{
 			string actualFilePath = "";
+			bool observed = false;
 
-			while (elapsed < WAIT_TIMEOUT_MS)
+			bool completed = waiter.Wait(() =>
 			{
-				actualFilePath = mTextBoxOperator.GetText(filePathElement);
+				actualFilePath = getFilePath();
+				observed = true;
 
-				if (string.Equals(actualFilePath, expectedFilePath, StringComparison.OrdinalIgnoreCase))
-				{
-					return;
-				}
+				return string.Equals(
+					actualFilePath,
+					expectedFilePath,
+					StringComparison.OrdinalIgnoreCase);
+			}, budget, WAIT_INTERVAL_MS);
 
-				Thread.Sleep(WAIT_INTERVAL_MS);
-				elapsed += WAIT_INTERVAL_MS;
+			if (completed)
+			{
+				return;
 			}
 
-			throw new InvalidOperationException($"SaveData file path was not selected correctly within {WAIT_TIMEOUT_MS} ms. " + $"Expected={expectedFilePath}, Actual={actualFilePath}");
+			string actual = observed ? actualFilePath : "<not observed>";
+
+			throw new InvalidOperationException($"SaveData file path was not selected correctly within {WAIT_TIMEOUT_MS} ms. " + $"Expected={expectedFilePath}, Actual={actual}");
 		}
 
 		private void waitForFileCreated(string filePath)
 		{
-			int elapsed = 0;
+			TimeBudget budget = TimeBudget.Start(WAIT_TIMEOUT_MS);
 
-			while (elapsed < WAIT_TIMEOUT_MS)
+			WaitForFileCreated(filePath, budget, PollingWaiter.Default);
+		}
+
+		internal static void WaitForFileCreated(string filePath, TimeBudget budget, PollingWaiter waiter)
+		{
+			if (waiter.Wait(
+				() => File.Exists(filePath),
+				budget,
+				WAIT_INTERVAL_MS))
 			{
-				if (File.Exists(filePath))
-				{
-					return;
-				}
-
-				Thread.Sleep(WAIT_INTERVAL_MS);
-				elapsed += WAIT_INTERVAL_MS;
+				return;
 			}
 
 			throw new InvalidOperationException($"Saved file was not created within {WAIT_TIMEOUT_MS} ms: {filePath}");

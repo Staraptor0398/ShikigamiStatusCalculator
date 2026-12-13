@@ -1,9 +1,9 @@
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
+using ScenarioRunner.Waiting;
 using System;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Threading;
 
 namespace ScenarioRunner.Automation.Waiter
 {
@@ -58,29 +58,29 @@ namespace ScenarioRunner.Automation.Waiter
 				throw new ArgumentNullException(nameof(predicate));
 			}
 
-			if (timeoutMs <= 0)
+			validateWaitArguments(timeoutMs, intervalMs);
+
+			TimeBudget budget = TimeBudget.Start(timeoutMs);
+
+			return WaitForWindow(
+				() => FindWindow(session, predicate),
+				budget,
+				timeoutMs,
+				intervalMs,
+				PollingWaiter.Default);
+		}
+
+		internal static Window WaitForWindow(Func<Window> findWindow, TimeBudget budget, int timeoutMs, int intervalMs, PollingWaiter waiter)
+		{
+			WaitResult<Window> result = waiter.Wait(
+				findWindow,
+				window => window != null,
+				budget,
+				intervalMs);
+
+			if (result.IsSuccess)
 			{
-				throw new ArgumentOutOfRangeException(nameof(timeoutMs));
-			}
-
-			if (intervalMs <= 0)
-			{
-				throw new ArgumentOutOfRangeException(nameof(intervalMs));
-			}
-
-			int elapsed = 0;
-
-			while (elapsed < timeoutMs)
-			{
-				Window window = FindWindow(session, predicate);
-
-				if (window != null)
-				{
-					return window;
-				}
-
-				Thread.Sleep(intervalMs);
-				elapsed += intervalMs;
+				return result.Value;
 			}
 
 			throw new InvalidOperationException($"Window was not found within {timeoutMs} ms.");
@@ -98,9 +98,24 @@ namespace ScenarioRunner.Automation.Waiter
 				throw new ArgumentNullException(nameof(window));
 			}
 
-			IntPtr windowHandle = window.Properties.NativeWindowHandle.ValueOrDefault;
+			WaitForWindowClosed(
+				() => window.Properties.NativeWindowHandle.ValueOrDefault,
+				IsWindow,
+				timeoutMs,
+				intervalMs,
+				StopwatchTimeSource.Instance,
+				PollingWaiter.Default);
+		}
 
-			WaitForWindowClosed(windowHandle, timeoutMs, intervalMs);
+		public void WaitForWindowClosed(IntPtr windowHandle, int timeoutMs, int intervalMs)
+		{
+			WaitForWindowClosed(
+				windowHandle,
+				IsWindow,
+				timeoutMs,
+				intervalMs,
+				StopwatchTimeSource.Instance,
+				PollingWaiter.Default);
 		}
 
 		public void WaitForWindowClosed(IntPtr windowHandle)
@@ -108,13 +123,61 @@ namespace ScenarioRunner.Automation.Waiter
 			WaitForWindowClosed(windowHandle, DEFAULT_TIMEOUT_MS, WINDOW_CLOSED_INTERVAL_MS);
 		}
 
-		public void WaitForWindowClosed(IntPtr windowHandle, int timeoutMs, int intervalMs)
+		internal static void WaitForWindowClosed(Func<IntPtr> getWindowHandle, Func<IntPtr, bool> isWindow, int timeoutMs, int intervalMs, ITimeSource timeSource, PollingWaiter waiter)
+		{
+			validateWaitArguments(timeoutMs, intervalMs);
+
+			TimeBudget budget = TimeBudget.Start(timeoutMs, timeSource);
+
+			IntPtr windowHandle = getWindowHandle();
+
+			validateWindowHandle(windowHandle);
+
+			waitForWindowClosed(
+				windowHandle,
+				isWindow,
+				budget,
+				timeoutMs,
+				intervalMs,
+				waiter);
+		}
+
+		internal static void WaitForWindowClosed(IntPtr windowHandle, Func<IntPtr, bool> isWindow, int timeoutMs, int intervalMs, ITimeSource timeSource, PollingWaiter waiter)
+		{
+			validateWindowHandle(windowHandle);
+			validateWaitArguments(timeoutMs, intervalMs);
+
+			TimeBudget budget = TimeBudget.Start(timeoutMs, timeSource);
+
+			waitForWindowClosed(
+				windowHandle,
+				isWindow,
+				budget,
+				timeoutMs,
+				intervalMs,
+				waiter);
+		}
+
+		private static void waitForWindowClosed(IntPtr windowHandle, Func<IntPtr, bool> isWindow, TimeBudget budget, int timeoutMs, int intervalMs, PollingWaiter waiter)
+		{
+			if (waiter.Wait(() => !isWindow(windowHandle), budget, intervalMs))
+			{
+				return;
+			}
+
+			throw new InvalidOperationException($"Window was not closed within {timeoutMs} ms.");
+		}
+
+		private static void validateWindowHandle(IntPtr windowHandle)
 		{
 			if (windowHandle == IntPtr.Zero)
 			{
 				throw new InvalidOperationException("Window has no native window handle.");
 			}
+		}
 
+		private static void validateWaitArguments(int timeoutMs, int intervalMs)
+		{
 			if (timeoutMs <= 0)
 			{
 				throw new ArgumentOutOfRangeException(nameof(timeoutMs));
@@ -124,21 +187,6 @@ namespace ScenarioRunner.Automation.Waiter
 			{
 				throw new ArgumentOutOfRangeException(nameof(intervalMs));
 			}
-
-			int elapsed = 0;
-
-			while (elapsed < timeoutMs)
-			{
-				if (!IsWindow(windowHandle))
-				{
-					return;
-				}
-
-				Thread.Sleep(intervalMs);
-				elapsed += intervalMs;
-			}
-
-			throw new InvalidOperationException($"Window was not closed within {timeoutMs} ms.");
 		}
 	}
 }
