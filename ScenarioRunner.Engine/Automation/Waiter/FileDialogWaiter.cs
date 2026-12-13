@@ -2,12 +2,12 @@ using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
 using FlaUI.Core.Exceptions;
 using ScenarioRunner.Log;
+using ScenarioRunner.Waiting;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Threading;
 
 namespace ScenarioRunner.Automation.Waiter
 {
@@ -15,11 +15,13 @@ namespace ScenarioRunner.Automation.Waiter
 	{
 		private const int DEFAULT_TIMEOUT_MS = 5000;
 		private const int DEFAULT_INTERVAL_MS = 100;
-		private const int NATIVE_FILE_DIALOG_GRACE_MS = 500;
+		private const int MAX_NATIVE_GRACE_DEFERRALS = 5;
 
 		private const uint GW_OWNER = 4;
 
 		private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+		internal delegate FileDialogElements NativeFileDialogSearch(int attempt, out bool hasCandidate);
 
 		[DllImport("user32.dll")]
 		[return: MarshalAs(UnmanagedType.Bool)]
@@ -59,9 +61,22 @@ namespace ScenarioRunner.Automation.Waiter
 				throw new ArgumentNullException(nameof(owner));
 			}
 
-			int elapsed = 0;
+			TimeBudget budget = TimeBudget.Start(DEFAULT_TIMEOUT_MS);
+
+			return WaitForOwnedFileDialog(
+				(int attempt, out bool hasCandidate) =>
+					findNativeOwnedFileDialog(session, owner, attempt, out hasCandidate),
+				attempt => findFileDialog(owner, attempt),
+				attempt => findFileDialog(session, attempt),
+				budget,
+				StopwatchTimeSource.Instance,
+				ThreadWaitScheduler.Instance);
+		}
+
+		internal FileDialogElements WaitForOwnedFileDialog(NativeFileDialogSearch findNative, Func<int, FileDialogElements> findOwnerDescendant, Func<int, FileDialogElements> findDesktop, TimeBudget budget, ITimeSource timeSource, IWaitScheduler scheduler)
+		{
 			int attempt = 0;
-			int nativeCandidateWaitElapsed = 0;
+			int nativeGraceDeferrals = 0;
 			int nativeCandidateAttempts = 0;
 
 			var stopwatch = Stopwatch.StartNew();
@@ -69,13 +84,20 @@ namespace ScenarioRunner.Automation.Waiter
 			long nativeOwnerMs = 0;
 			long ownerDescendantMs = 0;
 			long desktopMs = 0;
-			long sleepMs = 0;
 
 			string route = "None";
 
+			SleepTimingWaitScheduler sleepTiming = null;
+
 			try
 			{
-				while (elapsed < DEFAULT_TIMEOUT_MS)
+				sleepTiming = new SleepTimingWaitScheduler(
+					scheduler,
+					() => stopwatch.ElapsedMilliseconds);
+
+				var waiter = new PollingWaiter(timeSource, sleepTiming);
+
+				while (!budget.IsExpired)
 				{
 					attempt++;
 
@@ -86,7 +108,7 @@ namespace ScenarioRunner.Automation.Waiter
 
 					try
 					{
-						fileDialogElements = findNativeOwnedFileDialog(session, owner, attempt, out hasNativeCandidate);
+						fileDialogElements = findNative(attempt, out hasNativeCandidate);
 					}
 					finally
 					{
@@ -105,35 +127,26 @@ namespace ScenarioRunner.Automation.Waiter
 						return fileDialogElements;
 					}
 
-					if (hasNativeCandidate && nativeCandidateWaitElapsed < NATIVE_FILE_DIALOG_GRACE_MS)
+					if (hasNativeCandidate &&
+						nativeGraceDeferrals < MAX_NATIVE_GRACE_DEFERRALS)
 					{
-						startedMs = stopwatch.ElapsedMilliseconds;
+						nativeGraceDeferrals++;
 
-						try
-						{
-							Thread.Sleep(DEFAULT_INTERVAL_MS);
-						}
-						finally
-						{
-							sleepMs += stopwatch.ElapsedMilliseconds - startedMs;
-						}
-
-						elapsed += DEFAULT_INTERVAL_MS;
-						nativeCandidateWaitElapsed += DEFAULT_INTERVAL_MS;
+						waiter.WaitBeforeRetry(budget, DEFAULT_INTERVAL_MS);
 
 						continue;
 					}
 
 					if (!hasNativeCandidate)
 					{
-						nativeCandidateWaitElapsed = 0;
+						nativeGraceDeferrals = 0;
 					}
 
 					startedMs = stopwatch.ElapsedMilliseconds;
 
 					try
 					{
-						fileDialogElements = findFileDialog(owner, attempt);
+						fileDialogElements = findOwnerDescendant(attempt);
 					}
 					finally
 					{
@@ -151,7 +164,7 @@ namespace ScenarioRunner.Automation.Waiter
 
 					try
 					{
-						fileDialogElements = findFileDialog(session, attempt);
+						fileDialogElements = findDesktop(attempt);
 					}
 					finally
 					{
@@ -165,18 +178,7 @@ namespace ScenarioRunner.Automation.Waiter
 						return fileDialogElements;
 					}
 
-					startedMs = stopwatch.ElapsedMilliseconds;
-
-					try
-					{
-						Thread.Sleep(DEFAULT_INTERVAL_MS);
-					}
-					finally
-					{
-						sleepMs += stopwatch.ElapsedMilliseconds - startedMs;
-					}
-
-					elapsed += DEFAULT_INTERVAL_MS;
+					waiter.WaitBeforeRetry(budget, DEFAULT_INTERVAL_MS);
 				}
 
 				throw new InvalidOperationException($"File dialog was not found within {DEFAULT_TIMEOUT_MS} ms.");
@@ -189,7 +191,13 @@ namespace ScenarioRunner.Automation.Waiter
 				{
 					try
 					{
-						long otherMs = stopwatch.ElapsedMilliseconds - nativeOwnerMs - ownerDescendantMs - desktopMs - sleepMs;
+						long sleepMs = sleepTiming?.SleepMilliseconds ?? 0;
+
+						long otherMs = stopwatch.ElapsedMilliseconds
+							- nativeOwnerMs
+							- ownerDescendantMs
+							- desktopMs
+							- sleepMs;
 
 						mLogger.Write(
 							$"[Timing] FileDialogWaiter.WaitForFileDialog " +
@@ -383,22 +391,27 @@ namespace ScenarioRunner.Automation.Waiter
 				throw new ArgumentNullException(nameof(session));
 			}
 
-			int elapsed = 0;
+			TimeBudget budget = TimeBudget.Start(DEFAULT_TIMEOUT_MS);
+
+			return WaitForFileDialog(
+				attempt => findFileDialog(session, attempt),
+				budget,
+				PollingWaiter.Default);
+		}
+
+		internal FileDialogElements WaitForFileDialog(Func<int, FileDialogElements> findDialog, TimeBudget budget, PollingWaiter waiter)
+		{
 			int attempt = 0;
 
-			while (elapsed < DEFAULT_TIMEOUT_MS)
+			WaitResult<FileDialogElements> result = waiter.Wait(
+				() => findDialog(++attempt),
+				elements => elements != null,
+				budget,
+				DEFAULT_INTERVAL_MS);
+
+			if (result.IsSuccess)
 			{
-				attempt++;
-
-				FileDialogElements fileDialogElements = findFileDialog(session, attempt);
-
-				if (fileDialogElements != null)
-				{
-					return fileDialogElements;
-				}
-
-				Thread.Sleep(DEFAULT_INTERVAL_MS);
-				elapsed += DEFAULT_INTERVAL_MS;
+				return result.Value;
 			}
 
 			throw new InvalidOperationException($"File dialog was not found within {DEFAULT_TIMEOUT_MS} ms.");
