@@ -10,7 +10,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Threading;
 
 namespace ScenarioRunner.Automation.Operator.Feature
 {
@@ -631,38 +630,46 @@ namespace ScenarioRunner.Automation.Operator.Feature
 
 		private void waitForLoadCompleted(AutomationElement mainLoadButton)
 		{
-			int elapsed = 0;
+			TimeBudget budget = TimeBudget.Start(WAIT_TIMEOUT_MS);
+
+			WaitForLoadCompleted(
+				() => mainLoadButton.Properties.IsEnabled.ValueOrDefault,
+				budget,
+				PollingWaiter.Default);
+		}
+
+		internal static void WaitForLoadCompleted(Func<bool> isEnabled, TimeBudget budget, PollingWaiter waiter)
+		{
 			int stableEnabledCount = 0;
 			bool disabledObserved = false;
 
-			while (elapsed < WAIT_TIMEOUT_MS)
+			bool completed = waiter.Wait(() =>
 			{
-				bool enabled = mainLoadButton.Properties.IsEnabled.ValueOrDefault;
+				bool enabled = isEnabled();
 
 				if (!enabled)
 				{
 					disabledObserved = true;
 					stableEnabledCount = 0;
+
+					return false;
 				}
 				else if (disabledObserved)
 				{
-					return;
+					return true;
 				}
 				else
 				{
 					stableEnabledCount++;
 
-					if (stableEnabledCount >= 2)
-					{
-						return;
-					}
+					return stableEnabledCount >= 2;
 				}
+			}, budget, WAIT_INTERVAL_MS);
 
-				Thread.Sleep(WAIT_INTERVAL_MS);
-				elapsed += WAIT_INTERVAL_MS;
+			if (!completed)
+			{
+				throw new InvalidOperationException($"Load operation did not complete within {WAIT_TIMEOUT_MS} ms.");
 			}
-
-			throw new InvalidOperationException($"Load operation did not complete within {WAIT_TIMEOUT_MS} ms.");
 		}
 
 		private static void addLoadStageTiming(List<string> timings, Stopwatch stopwatch, ref long previousElapsedMs, string stage)

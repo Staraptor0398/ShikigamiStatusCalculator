@@ -1,7 +1,7 @@
 using ScenarioRunner.Execution;
+using ScenarioRunner.Waiting;
 using System;
 using System.IO;
-using System.Threading;
 
 namespace ScenarioRunner.Automation.Waiter
 {
@@ -23,23 +23,30 @@ namespace ScenarioRunner.Automation.Waiter
 				throw new ArgumentException("Shikigami data file path is empty.", nameof(context.ShikigamiDataFilePath));
 			}
 
-			int elapsed = 0;
+			TimeBudget budget = TimeBudget.Start(DEFAULT_TIMEOUT_MS);
+
+			WaitForAutoRepair(context, budget, PollingWaiter.Default);
+		}
+
+		internal void WaitForAutoRepair(ScenarioExecutionContext context, TimeBudget budget, PollingWaiter waiter)
+		{
 			int stableCount = 0;
 			long previousLength = -1;
 			DateTime previousLastWriteTimeUtc = DateTime.MinValue;
 
-			while (elapsed < DEFAULT_TIMEOUT_MS)
+			bool completed = waiter.Wait(
+				() => isAutoRepairCompleted(
+					context,
+					ref stableCount,
+					ref previousLength,
+					ref previousLastWriteTimeUtc),
+				budget,
+				DEFAULT_INTERVAL_MS);
+
+			if (!completed)
 			{
-				if (isAutoRepairCompleted(context, ref stableCount, ref previousLength, ref previousLastWriteTimeUtc))
-				{
-					return;
-				}
-
-				Thread.Sleep(DEFAULT_INTERVAL_MS);
-				elapsed += DEFAULT_INTERVAL_MS;
+				throw new InvalidOperationException("Shikigami auto repair was not completed within the timeout.");
 			}
-
-			throw new InvalidOperationException("Shikigami auto repair was not completed within the timeout.");
 		}
 
 		private bool isAutoRepairCompleted(ScenarioExecutionContext context, ref int stableCount, ref long previousLength, ref DateTime previousLastWriteTimeUtc)
