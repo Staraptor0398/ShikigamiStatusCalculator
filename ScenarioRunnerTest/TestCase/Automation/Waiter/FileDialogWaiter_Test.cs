@@ -8,6 +8,8 @@ using ScenarioRunnerTest.TestUtil;
 using ScenarioRunnerTest.TestUtil.Waiting;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Diagnostics;
+using System.Threading;
 
 namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 {
@@ -162,6 +164,110 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 			assertParent(log, "FAIL", "None", attempts, candidate ? attempts : 0, noOwner: candidate, noDesktop: candidate);
 		}
 
+		[TestMethod]
+		public void OwnedWait_ReportsActualSleepAcrossGraceAndNormalPaths()
+		{
+			using var log = new TestLog();
+
+			var clock = new FakeTimeSource();
+			var scheduler = new FakeWaitScheduler(clock);
+
+			var trace = new List<string>();
+
+			long observedSleepMs = 0;
+			long observedYieldMs = 0;
+
+			scheduler.SleepAction = ms =>
+			{
+				var stopwatch = Stopwatch.StartNew();
+
+				Thread.Sleep(25);
+
+				stopwatch.Stop();
+
+				observedSleepMs += stopwatch.ElapsedMilliseconds;
+
+				clock.AdvanceTicks(ms * 10L);
+			};
+
+			scheduler.YieldAction = () =>
+			{
+				var stopwatch = Stopwatch.StartNew();
+
+				Thread.Sleep(40);
+
+				stopwatch.Stop();
+
+				observedYieldMs += stopwatch.ElapsedMilliseconds;
+
+				clock.AdvanceTicks(9);
+			};
+
+			var error = Assert.ThrowsExactly<InvalidOperationException>(() =>
+				new FileDialogWaiter(log.Logger).WaitForOwnedFileDialog(
+					(int attempt, out bool hasCandidate) =>
+					{
+						trace.Add($"N{attempt}");
+
+						hasCandidate = attempt == 1;
+
+						clock.AdvanceTicks(
+							attempt == 1 ? 48000L : 491L);
+
+						return null!;
+					},
+					attempt =>
+					{
+						trace.Add($"O{attempt}");
+						return null!;
+					},
+					attempt =>
+					{
+						trace.Add($"D{attempt}");
+						return null!;
+					},
+					TimeBudget.Start(5000, clock),
+					clock,
+					scheduler));
+
+			Assert.AreEqual(TIMEOUT_MESSAGE, error.Message);
+
+			CollectionAssert.AreEqual(
+				new[] { "N1", "N2", "O2", "D2" },
+				trace.ToArray());
+
+			CollectionAssert.AreEqual(
+				new[] { 100, 50 },
+				scheduler.SleepRequests.ToArray());
+
+			Assert.AreEqual(1, scheduler.YieldCount);
+			Assert.AreEqual(50000L, clock.Timestamp);
+
+			assertParent(log, "FAIL", "None", 2, 1);
+
+			string line = log.Lines.Single(x =>
+				x.Contains("[Timing] FileDialogWaiter.WaitForFileDialog "));
+
+			long sleepMs = readTimingValue("SleepMs");
+			long otherMs = readTimingValue("OtherMs");
+
+			Assert.IsTrue(observedSleepMs > 0);
+			Assert.IsTrue(observedYieldMs > 0);
+			Assert.IsTrue(sleepMs >= observedSleepMs);
+			Assert.IsTrue(otherMs >= observedYieldMs);
+
+			Console.WriteLine(line);
+			Console.WriteLine($"ObservedSleepMs={observedSleepMs}");
+			Console.WriteLine($"ObservedYieldMs={observedYieldMs}");
+
+			long readTimingValue(string name)
+			{
+				return long.Parse(
+					Regex.Match(line, $@"\b{name}=(\d+)").Groups[1].Value,
+					CultureInfo.InvariantCulture);
+			}
+		}
+
 		// FDW-A07/E01: exception identity and no subsequent route or trial.
 		[TestMethod]
 		[DataRow("Native", "N1", 0, 0, 0)]
@@ -177,8 +283,35 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 			var scheduler = new FakeWaitScheduler(clock);
 			var trace = new List<string>();
 			var expected = new OperationCanceledException(phase);
-			scheduler.SleepAction = _ => throw expected;
-			scheduler.YieldAction = () => throw expected;
+			long observedSleepMs = 0;
+			long observedYieldMs = 0;
+
+			scheduler.SleepAction = _ =>
+			{
+				var stopwatch = Stopwatch.StartNew();
+
+				Thread.Sleep(25);
+
+				stopwatch.Stop();
+
+				observedSleepMs = stopwatch.ElapsedMilliseconds;
+
+				throw expected;
+			};
+
+			scheduler.YieldAction = () =>
+			{
+				var stopwatch = Stopwatch.StartNew();
+
+				Thread.Sleep(25);
+
+				stopwatch.Stop();
+
+				observedYieldMs = stopwatch.ElapsedMilliseconds;
+
+				throw expected;
+			};
+
 			var actual = Assert.ThrowsExactly<OperationCanceledException>(() => new FileDialogWaiter(log.Logger).WaitForOwnedFileDialog(
 				(int attempt, out bool hasCandidate) => { trace.Add($"N{attempt}"); hasCandidate = phase == "GraceSleep"; if (phase == "Native") throw expected; if (phase == "Yield") clock.AdvanceTicks(49996); return null!; },
 				attempt => { trace.Add($"O{attempt}"); if (phase == "Owner") throw expected; return null!; },
@@ -188,6 +321,36 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 			Assert.AreEqual(sleeps, scheduler.SleepRequests.Count);
 			Assert.AreEqual(yields, scheduler.YieldCount);
 			assertParent(log, "FAIL", "None", 1, candidateAttempts, noSleep: sleeps == 0, noOwner: !trace.Contains("O1"), noDesktop: !trace.Contains("D1"));
+
+			string line = log.Lines.Single(x =>
+				x.Contains("[Timing] FileDialogWaiter.WaitForFileDialog "));
+
+			long sleepMs = readTimingValue("SleepMs");
+			long otherMs = readTimingValue("OtherMs");
+
+			if (phase == "GraceSleep" || phase == "Sleep")
+			{
+				Assert.IsTrue(observedSleepMs > 0);
+				Assert.IsTrue(sleepMs >= observedSleepMs);
+			}
+
+			if (phase == "Yield")
+			{
+				Assert.IsTrue(observedYieldMs > 0);
+				Assert.AreEqual(0L, sleepMs);
+				Assert.IsTrue(otherMs >= observedYieldMs);
+			}
+
+			Console.WriteLine(line);
+			Console.WriteLine($"ObservedSleepMs={observedSleepMs}");
+			Console.WriteLine($"ObservedYieldMs={observedYieldMs}");
+
+			long readTimingValue(string name)
+			{
+				return long.Parse(
+					Regex.Match(line, $@"\b{name}=(\d+)").Groups[1].Value,
+					CultureInfo.InvariantCulture);
+			}
 		}
 
 		// FDW-B13/A08: grace and attempt numbers belong to one invocation.

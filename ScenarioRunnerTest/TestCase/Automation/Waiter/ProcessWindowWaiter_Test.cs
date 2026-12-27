@@ -8,6 +8,8 @@ using ScenarioRunnerTest.TestUtil;
 using ScenarioRunnerTest.TestUtil.Waiting;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Diagnostics;
+using System.Threading;
 
 namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 {
@@ -134,6 +136,113 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 			assertParentTiming(log, hasOwner, "FAIL", attempts);
 		}
 
+		[TestMethod]
+		public void OwnedWait_ReportsActualSleepDuration()
+		{
+			using var log = new TestLog();
+
+			var clock = new FakeTimeSource();
+			var scheduler = new FakeWaitScheduler(clock);
+
+			long observedSleepMs = 0;
+			long observedYieldMs = 0;
+			long observedSearchMs = 0;
+
+			int attempts = 0;
+
+			scheduler.SleepAction = ms =>
+			{
+				var stopwatch = Stopwatch.StartNew();
+
+				Thread.Sleep(25);
+
+				stopwatch.Stop();
+
+				observedSleepMs += stopwatch.ElapsedMilliseconds;
+
+				clock.AdvanceTicks(ms * 10L);
+			};
+
+			scheduler.YieldAction = () =>
+			{
+				var stopwatch = Stopwatch.StartNew();
+
+				Thread.Sleep(40);
+
+				stopwatch.Stop();
+
+				observedYieldMs += stopwatch.ElapsedMilliseconds;
+
+				clock.AdvanceTicks(9);
+			};
+
+			var error = Assert.ThrowsExactly<InvalidOperationException>(() =>
+				wait(
+					new ProcessWindowWaiter(log.Logger),
+					true,
+					() =>
+					{
+						attempts++;
+
+						var stopwatch = Stopwatch.StartNew();
+
+						Thread.Sleep(20);
+
+						stopwatch.Stop();
+
+						observedSearchMs += stopwatch.ElapsedMilliseconds;
+
+						clock.AdvanceTicks(attempts == 1 ? 48000L : 491L);
+
+						return null!;
+					},
+					TimeBudget.Start(5000, clock),
+					5000,
+					100,
+					clock,
+					scheduler));
+
+			Assert.AreEqual(
+				"Process window was not found within 5000 ms.",
+				error.Message);
+
+			Assert.AreEqual(2, attempts);
+
+			CollectionAssert.AreEqual(
+				new[] { 100, 50 },
+				scheduler.SleepRequests.ToArray());
+
+			Assert.AreEqual(1, scheduler.YieldCount);
+			Assert.AreEqual(50000L, clock.Timestamp);
+
+			assertParentTiming(log, true, "FAIL", 2);
+
+			string line = log.Lines.Single(x =>
+				x.Contains("[Timing] ProcessWindowWaiter.WaitForProcessWindow "));
+
+			long totalMs = readTimingValue("TotalMs");
+			long searchMs = readTimingValue("SearchMs");
+			long sleepMs = readTimingValue("SleepMs");
+
+			Assert.IsTrue(observedSleepMs > 0);
+			Assert.IsTrue(observedYieldMs > 0);
+			Assert.IsTrue(searchMs >= observedSearchMs);
+			Assert.IsTrue(sleepMs >= observedSleepMs);
+			Assert.IsTrue(totalMs - searchMs - sleepMs >= observedYieldMs);
+
+			Console.WriteLine(line);
+			Console.WriteLine($"ObservedSleepMs={observedSleepMs}");
+			Console.WriteLine($"ObservedYieldMs={observedYieldMs}");
+			Console.WriteLine($"ObservedSearchMs={observedSearchMs}");
+
+			long readTimingValue(string name)
+			{
+				return long.Parse(
+					Regex.Match(line, $@"\b{name}=(\d+)").Groups[1].Value,
+					CultureInfo.InvariantCulture);
+			}
+		}
+
 		// PWW-A07/C02: original exceptions survive both wait paths and final logging.
 		[TestMethod]
 		[DataRow(true, "Search")]
@@ -150,8 +259,38 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 			var scheduler = new FakeWaitScheduler(clock);
 			var expected = new OperationCanceledException("original " + phase);
 			int attempts = 0;
-			scheduler.SleepAction = _ => { clock.AdvanceTicks(400); throw expected; };
-			scheduler.YieldAction = () => { clock.AdvanceTicks(1); throw expected; };
+			long observedSleepMs = 0;
+			long observedYieldMs = 0;
+
+			scheduler.SleepAction = _ =>
+			{
+				var stopwatch = Stopwatch.StartNew();
+
+				Thread.Sleep(25);
+
+				stopwatch.Stop();
+
+				observedSleepMs = stopwatch.ElapsedMilliseconds;
+
+				clock.AdvanceTicks(400);
+
+				throw expected;
+			};
+
+			scheduler.YieldAction = () =>
+			{
+				var stopwatch = Stopwatch.StartNew();
+
+				Thread.Sleep(25);
+
+				stopwatch.Stop();
+
+				observedYieldMs = stopwatch.ElapsedMilliseconds;
+
+				clock.AdvanceTicks(1);
+
+				throw expected;
+			};
 
 			var actual = Assert.ThrowsExactly<OperationCanceledException>(() => wait(processWaiter, hasOwner, () =>
 			{
@@ -173,6 +312,40 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 			CollectionAssert.AreEqual(phase == "Sleep" ? new[] { 100 } : Array.Empty<int>(), scheduler.SleepRequests.ToArray());
 			Assert.AreEqual(phase == "Yield" ? 1 : 0, scheduler.YieldCount);
 			assertParentTiming(log, hasOwner, "FAIL", 1, noSleep: phase != "Sleep");
+
+			if (hasOwner)
+			{
+				string line = log.Lines.Single(x =>
+					x.Contains("[Timing] ProcessWindowWaiter.WaitForProcessWindow "));
+
+				long totalMs = readTimingValue("TotalMs");
+				long searchMs = readTimingValue("SearchMs");
+				long sleepMs = readTimingValue("SleepMs");
+
+				if (phase == "Sleep")
+				{
+					Assert.IsTrue(observedSleepMs > 0);
+					Assert.IsTrue(sleepMs >= observedSleepMs);
+				}
+
+				if (phase == "Yield")
+				{
+					Assert.IsTrue(observedYieldMs > 0);
+					Assert.AreEqual(0L, sleepMs);
+					Assert.IsTrue(totalMs - searchMs >= observedYieldMs);
+				}
+
+				Console.WriteLine(line);
+				Console.WriteLine($"ObservedSleepMs={observedSleepMs}");
+				Console.WriteLine($"ObservedYieldMs={observedYieldMs}");
+
+				long readTimingValue(string name)
+				{
+					return long.Parse(
+						Regex.Match(line, $@"\b{name}=(\d+)").Groups[1].Value,
+						CultureInfo.InvariantCulture);
+				}
+			}
 		}
 
 		// PWW-A08: caller-specified timeout/interval and per-wait counters.
