@@ -269,6 +269,65 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 		}
 
 		[TestMethod]
+		[DataRow("Early")]
+		[DataRow("Oversleep")]
+		[DataRow("ShortEarly")]
+		public void OwnerlessWait_SleepReturnDoesNotExtendBudget(string mode)
+		{
+			using var log = new TestLog();
+
+			var clock = new FakeTimeSource();
+			var scheduler = new FakeWaitScheduler(clock);
+
+			TimeBudget budget = TimeBudget.Start(5000, clock);
+
+			bool early = mode == "Early";
+			bool shortPath = mode == "ShortEarly";
+
+			int attempts = 0;
+
+			scheduler.SleepAction = ms => clock.AdvanceTicks(
+				shortPath
+					? (scheduler.SleepRequests.Count == 1 ? 300L : ms * 10L)
+					: early ? 800L : 1600L);
+
+			var error = Assert.ThrowsExactly<InvalidOperationException>(() =>
+				new FileDialogWaiter(log.Logger).WaitForFileDialog(
+					attempt =>
+					{
+						Assert.AreEqual(++attempts, attempt);
+
+						clock.AdvanceTicks(
+							attempt == 1
+								? (shortPath ? 49491L : 48500L)
+								: 700L);
+
+						return null!;
+					},
+					budget,
+					new PollingWaiter(clock, scheduler)));
+
+			Assert.AreEqual(TIMEOUT_MESSAGE, error.Message);
+
+			Assert.AreEqual(early ? 2 : 1, attempts);
+
+			CollectionAssert.AreEqual(
+				shortPath ? new[] { 50, 20 } : new[] { 100 },
+				scheduler.SleepRequests.ToArray());
+
+			Assert.AreEqual(
+				shortPath ? 9 : 0,
+				scheduler.YieldCount);
+
+			Assert.AreEqual(
+				mode == "Oversleep" ? 50100L : 50000L,
+				clock.Timestamp);
+
+			Assert.IsTrue(budget.IsExpired);
+			Assert.AreEqual(0, log.Lines.Count);
+		}
+
+		[TestMethod]
 		[DataRow("Search")]
 		[DataRow("Sleep")]
 		[DataRow("Yield")]
