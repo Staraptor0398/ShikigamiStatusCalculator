@@ -109,10 +109,14 @@ namespace GuiTest.TestCase
 					{
 						afterApplyReached = true;
 
-						ApplyFixture currentFixture = fixture
-							?? throw new InvalidOperationException("Apply fixture is not initialized.");
+						ApplyFixture currentFixture = fixture ?? throw new InvalidOperationException("Apply fixture is not initialized.");
+
 						appliedShikigamiName = currentFixture.ShikigamiOperator.GetSelectedShikigami()?.Name;
 						appliedInput = currentFixture.MitamaOperator.CreateInputModel();
+
+						currentFixture.ShikigamiOperator.SetSelectedRarity(DisplayText.RARITY_ALL);
+
+						Assert.AreEqual(DisplayText.RARITY_ALL, currentFixture.ShikigamiOperator.GetSelectedRarity());
 
 						throw new InvalidOperationException("Injected apply failure.");
 					}
@@ -135,6 +139,10 @@ namespace GuiTest.TestCase
 					assertInputEqual(originalInput, previousInput);
 
 					Assert.AreEqual("Before", fixture.ShikigamiOperator.GetSelectedShikigami()?.Name);
+
+					fixture.ShikigamiOperator.SetSelectedRarity(DisplayText.RARITY_SSR);
+
+					Assert.AreEqual(DisplayText.RARITY_SSR, fixture.ShikigamiOperator.GetSelectedRarity());
 
 					// 御魂データAとは異なるデータBを作成
 					MitamaSetInputModel target = loadValidInputModel();
@@ -191,6 +199,7 @@ namespace GuiTest.TestCase
 
 					// ロールバック後はデータAに完全復元されていることを確認
 					Assert.AreEqual("Before", fixture.ShikigamiOperator.GetSelectedShikigami()?.Name);
+					Assert.AreEqual(DisplayText.RARITY_SSR, fixture.ShikigamiOperator.GetSelectedRarity());
 					Assert.IsTrue(fixture.TwoSetEffectRadioButton.Checked);
 					Assert.IsTrue(fixture.SetEffectComboBoxes.All(comboBox => comboBox.Enabled));
 					Assert.IsTrue(fixture.UniqueEffectComboBoxes.All(comboBox => comboBox.Enabled));
@@ -486,7 +495,15 @@ namespace GuiTest.TestCase
 				var shikigamiComboBox = createComboBox();
 				var rarityComboBox = createComboBox();
 
-				rarityComboBox.Items.Add(DisplayText.RARITY_ALL);
+				rarityComboBox.Items.AddRange(new object[]
+				{
+					DisplayText.RARITY_ALL,
+					DisplayText.RARITY_UR,
+					DisplayText.RARITY_SP,
+					DisplayText.RARITY_SSR,
+					DisplayText.RARITY_SR
+				});
+
 				rarityComboBox.SelectedIndex = 0;
 
 				var shikigamiControls = new ShikigamiSelectionControlSet(shikigamiComboBox, rarityComboBox, createTextBox());
