@@ -26,6 +26,24 @@ namespace ScenarioRunnerTest.TestCase.Waiting
 			Assert.AreEqual(123456L + ticks, clock.Timestamp);
 		}
 
+		// TB-A06
+		[TestMethod]
+		public void Observe_ElapsedContinuesAfterExpiration()
+		{
+			var clock = new FakeTimeSource(10000, 123456);
+			TimeBudget budget = TimeBudget.Start(5000, clock);
+
+			assertBudget(budget, 0, 5000, false);
+
+			clock.AdvanceTicks(50001);
+			assertBudget(budget, 5000, 0, true);
+
+			clock.AdvanceTicks(9999);
+			assertBudget(budget, 6000, 0, true);
+
+			Assert.AreEqual(183456L, clock.Timestamp);
+		}
+
 		// TB-A08
 		[TestMethod]
 		public void Observe_ReadsCurrentTimestampOncePerCall()

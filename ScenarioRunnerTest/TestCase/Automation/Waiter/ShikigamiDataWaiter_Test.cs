@@ -152,6 +152,63 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 			Assert.AreEqual(49999L, clock.Timestamp);
 		}
 
+		// AR-04
+		[TestMethod]
+		[DataRow(true)]
+		[DataRow(false)]
+		public void WaitForAutoRepair_FourthObservationCrossesDeadline(bool success)
+		{
+			using var directory = new TemporaryDirectory();
+			ScenarioExecutionContext context = createContext(directory);
+
+			var clock = new FakeTimeSource();
+			var timeSource = new DeadlineCrossingTimeSource(clock);
+			var scheduler = new FakeWaitScheduler(clock);
+
+			scheduler.SleepAction = milliseconds =>
+			{
+				if (scheduler.SleepRequests.Count == 3)
+				{
+					if (!success)
+					{
+						File.Delete(context.ShikigamiBrokenDataFilePath);
+					}
+
+					clock.AdvanceTicks(49999L - clock.Timestamp);
+				}
+				else
+				{
+					clock.AdvanceTicks(milliseconds * 10L);
+				}
+			};
+
+			TimeBudget budget = TimeBudget.Start(5000, timeSource);
+			var pollingWaiter = new PollingWaiter(timeSource, scheduler);
+			var waiter = new ShikigamiDataWaiter();
+
+			if (success)
+			{
+				waiter.WaitForAutoRepair(context, budget, pollingWaiter);
+			}
+			else
+			{
+				var error = Assert.ThrowsExactly<InvalidOperationException>(
+					() => waiter.WaitForAutoRepair(context, budget, pollingWaiter));
+
+				Assert.AreEqual(
+					"Shikigami auto repair was not completed within the timeout.",
+					error.Message);
+			}
+
+			assertSleeps(scheduler, 3);
+
+			Assert.AreEqual(1, timeSource.BoundaryReadCount);
+			Assert.AreEqual(50010L, clock.Timestamp);
+			Assert.AreEqual(5001L, budget.ElapsedMilliseconds);
+			Assert.AreEqual(0, budget.RemainingMilliseconds);
+			Assert.IsTrue(budget.IsExpired);
+		}
+
 		// AR-05
 		[TestMethod]
 		public void WaitForAutoRepair_RepeatedWaitStartsWithFreshState()
@@ -206,6 +263,33 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 		{
 			CollectionAssert.AreEqual(Enumerable.Repeat(100, count).ToArray(), scheduler.SleepRequests.ToArray());
 			Assert.AreEqual(0, scheduler.YieldCount);
+		}
+
+		private sealed class DeadlineCrossingTimeSource : ITimeSource
+		{
+			private readonly FakeTimeSource mClock;
+
+			internal DeadlineCrossingTimeSource(FakeTimeSource clock)
+			{
+				mClock = clock;
+			}
+
+			public long Frequency => mClock.Frequency;
+
+			internal int BoundaryReadCount { get; private set; }
+
+			public long GetTimestamp()
+			{
+				long timestamp = mClock.GetTimestamp();
+
+				if (timestamp == 49999L)
+				{
+					BoundaryReadCount++;
+					mClock.AdvanceTicks(11);
+				}
+
+				return timestamp;
+			}
 		}
 	}
 }
