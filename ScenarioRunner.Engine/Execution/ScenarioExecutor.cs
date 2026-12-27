@@ -37,6 +37,11 @@ namespace ScenarioRunner.Execution
 
 		public ScenarioExecutionResult Execute(Scenario scenario, ScenarioExecutionOptions options)
 		{
+			return Execute(scenario, options, mCommandExecutor.Execute);
+		}
+
+		internal ScenarioExecutionResult Execute(Scenario scenario, ScenarioExecutionOptions options, Action<ScenarioStep, ScenarioExecutionContext> executeStep)
+		{
 			var stopwatch = Stopwatch.StartNew();
 
 			mCancellationTokenSource = new CancellationTokenSource();
@@ -70,7 +75,7 @@ namespace ScenarioRunner.Execution
 
 							mLogger.StepStarted(step);
 
-							mCommandExecutor.Execute(step, context);
+							executeStep(step, context);
 
 							passedCount++;
 							mLogger.StepPassed(step);
