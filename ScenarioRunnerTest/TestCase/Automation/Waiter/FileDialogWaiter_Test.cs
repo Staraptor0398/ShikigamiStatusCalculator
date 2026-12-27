@@ -79,6 +79,21 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 			if (searchTicks == 45000L) Assert.AreEqual(53000L, clock.Timestamp);
 			assertParent(log, "PASS", route, successAttempt, candidateAttempts, noSleep: successAttempt == 1,
 				noOwner: !trace.Any(x => x.StartsWith("O")), noDesktop: !trace.Any(x => x.StartsWith("D")));
+
+			if (route == "NativeOwner")
+			{
+				if (candidates == "1" && successAttempt == 1)
+				{
+					log.CaptureEvidence(
+						searchTicks == 60000L
+							? "FDW-LateSuccess"
+							: "FDW-Success-1");
+				}
+				else if (candidates == "11" && successAttempt == 2)
+				{
+					log.CaptureEvidence("FDW-Success-2");
+				}
+			}
 		}
 
 		// FDW-A02/A03/A05/A06, B09/B10/B12, E02: no forced fallback while grace remains.
@@ -111,6 +126,18 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 			Assert.IsTrue(budget.IsExpired);
 			assertParent(log, "FAIL", "None", expired ? 0 : 1, !expired && candidate ? 1 : 0,
 				noSleep: sleepMs == 0, noNative: expired, noOwner: expired || candidate, noDesktop: expired || candidate);
+
+			if (!candidate)
+			{
+				if (expired)
+				{
+					log.CaptureEvidence("FDW-ZeroAttempt");
+				}
+				else if (searchTicks == 50000L)
+				{
+					log.CaptureEvidence("FDW-Failure");
+				}
+			}
 		}
 
 		// FDW-B11: once grace is spent, the admitted fallback chain completes even after expiry.
@@ -259,6 +286,8 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 			Console.WriteLine(line);
 			Console.WriteLine($"ObservedSleepMs={observedSleepMs}");
 			Console.WriteLine($"ObservedYieldMs={observedYieldMs}");
+
+			log.CaptureEvidence("FDW-MeasuredFailure");
 
 			long readTimingValue(string name)
 			{
@@ -644,6 +673,14 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 					mDirectory.Dispose();
 					throw;
 				}
+			}
+
+			internal void CaptureEvidence(string caseName)
+			{
+				WaitTimingEvidence.Capture(
+					Logger,
+					mDirectory.Path,
+					caseName);
 			}
 
 			public void Dispose()

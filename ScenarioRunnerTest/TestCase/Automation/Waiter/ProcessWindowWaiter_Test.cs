@@ -56,6 +56,14 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 			CollectionAssert.AreEqual(Enumerable.Repeat(100, successAttempt - 1).ToArray(), scheduler.SleepRequests.ToArray());
 			Assert.AreEqual(0, scheduler.YieldCount);
 			assertParentTiming(log, hasOwner, "PASS", attempts, noSearch: false, noSleep: successAttempt == 1);
+
+			if (hasOwner)
+			{
+				log.CaptureEvidence(
+					late
+						? "PWW-LateSuccess"
+						: $"PWW-Success-{successAttempt}");
+			}
 		}
 
 		// PWW-A02/A03/A05/A06: deadline, reduced sleep and fractional remainder.
@@ -96,6 +104,18 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 			Assert.AreEqual(yields, scheduler.YieldCount);
 			Assert.IsTrue(budget.IsExpired);
 			assertParentTiming(log, hasOwner, "FAIL", attempts, noSearch: expired, noSleep: sleepMs == 0);
+
+			if (hasOwner)
+			{
+				if (expired)
+				{
+					log.CaptureEvidence("PWW-ZeroAttempt");
+				}
+				else if (searchTicks == 50000L)
+				{
+					log.CaptureEvidence("PWW-Failure");
+				}
+			}
 		}
 
 		// PWW-A06: normal early return allows a trial; short path does not.
@@ -234,6 +254,8 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 			Console.WriteLine($"ObservedSleepMs={observedSleepMs}");
 			Console.WriteLine($"ObservedYieldMs={observedYieldMs}");
 			Console.WriteLine($"ObservedSearchMs={observedSearchMs}");
+
+			log.CaptureEvidence("PWW-MeasuredFailure");
 
 			long readTimingValue(string name)
 			{
@@ -597,6 +619,14 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 					mDirectory.Dispose();
 					throw;
 				}
+			}
+
+			internal void CaptureEvidence(string caseName)
+			{
+				WaitTimingEvidence.Capture(
+					Logger,
+					mDirectory.Path,
+					caseName);
 			}
 
 			public void Dispose()
