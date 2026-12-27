@@ -187,16 +187,37 @@ namespace ScenarioRunner.Automation.Operator.Feature
 
 			Window saveDialog = getSaveDialog(session);
 
+			ValidateWithDialogCleanup(
+				expectedLevel,
+				() =>
+				{
+					IReadOnlyList<string> actualSaveTypes =
+						mComboBoxOperator.GetItems(
+							saveDialog,
+							AutomationIds.SaveDataSaveDialog.SAVE_TYPE);
+
+					if (!actualSaveTypes.SequenceEqual(expectedSaveTypes))
+					{
+						throw new InvalidOperationException(
+							$"SaveData level mismatch. " +
+							$"Expected={expectedLevel}, " +
+							$"ExpectedSaveTypes=[{string.Join(", ", expectedSaveTypes)}], " +
+							$"ActualSaveTypes=[{string.Join(", ", actualSaveTypes)}]");
+					}
+				},
+				() => mButtonOperator.Click(
+					saveDialog,
+					AutomationIds.SaveDataSaveDialog.CANCEL),
+				() => mWindowWaiter.WaitForWindowClosed(saveDialog));
+		}
+
+		internal static void ValidateWithDialogCleanup(string expectedLevel, Action validate, Action cancel, Action waitForWindowClosed)
+		{
 			Exception validationError = null;
 
 			try
 			{
-				IReadOnlyList<string> actualSaveTypes = mComboBoxOperator.GetItems(saveDialog, AutomationIds.SaveDataSaveDialog.SAVE_TYPE);
-
-				if (!actualSaveTypes.SequenceEqual(expectedSaveTypes))
-				{
-					throw new InvalidOperationException($"SaveData level mismatch. " + $"Expected={expectedLevel}, " + $"ExpectedSaveTypes=[{string.Join(", ", expectedSaveTypes)}], " + $"ActualSaveTypes=[{string.Join(", ", actualSaveTypes)}]");
-				}
+				validate();
 			}
 			catch (Exception ex)
 			{
@@ -205,23 +226,30 @@ namespace ScenarioRunner.Automation.Operator.Feature
 
 			try
 			{
-				mButtonOperator.Click(saveDialog, AutomationIds.SaveDataSaveDialog.CANCEL);
+				cancel();
 
-				mWindowWaiter.WaitForWindowClosed(saveDialog);
+				waitForWindowClosed();
 			}
 			catch (Exception ex)
 			{
 				if (validationError != null)
 				{
-					throw new AggregateException($"SaveDataOperator.CheckSaveDataLevel failed during validation and dialog cleanup. ExpectedLevel={expectedLevel}.", validationError, ex);
+					throw new AggregateException(
+						$"SaveDataOperator.CheckSaveDataLevel failed during validation and dialog cleanup. ExpectedLevel={expectedLevel}.",
+						validationError,
+						ex);
 				}
 
-				throw new InvalidOperationException($"SaveDataOperator.CheckSaveDataLevel failed during dialog cleanup. ExpectedLevel={expectedLevel}. {ex.Message}", ex);
+				throw new InvalidOperationException(
+					$"SaveDataOperator.CheckSaveDataLevel failed during dialog cleanup. ExpectedLevel={expectedLevel}. {ex.Message}",
+					ex);
 			}
 
 			if (validationError != null)
 			{
-				System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(validationError).Throw();
+				System.Runtime.ExceptionServices.ExceptionDispatchInfo
+					.Capture(validationError)
+					.Throw();
 			}
 		}
 
