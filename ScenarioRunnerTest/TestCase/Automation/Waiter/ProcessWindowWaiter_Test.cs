@@ -1,4 +1,5 @@
 ﻿using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Definitions;
 using FlaUI.UIA2;
 using ScenarioRunner.Automation;
 using ScenarioRunner.Automation.Waiter;
@@ -10,6 +11,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Diagnostics;
 using System.Threading;
+using Forms = System.Windows.Forms;
 
 namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 {
@@ -562,8 +564,220 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 			Assert.AreEqual("predicate", Assert.ThrowsExactly<ArgumentNullException>(() => waiter.FindProcessWindow(session, owner, null!)).ParamName);
 		}
 
-		private static Window wait(ProcessWindowWaiter processWaiter, bool hasOwner, Func<Window> findWindow,
-			TimeBudget budget, int timeoutMs, int intervalMs, FakeTimeSource clock, IWaitScheduler scheduler)
+		[TestMethod]
+		[DoNotParallelize]
+		[DataRow("OwnerChild")]
+		[DataRow("OwnerDescendant")]
+		[DataRow("DesktopChild")]
+		[DataRow("DesktopDescendant")]
+		public void Find_RealUiaFallbackPreservesRoute(string mode)
+		{
+			using var ready = new ManualResetEventSlim();
+
+			Forms.Form? ownerForm = null;
+			Exception? fixtureError = null;
+
+			IntPtr ownerHandle = IntPtr.Zero;
+			IntPtr targetHandle = IntPtr.Zero;
+
+			bool ownerRoute = mode.StartsWith("Owner");
+			bool descendant = mode.EndsWith("Descendant");
+
+			var uiThread = new Thread(() =>
+			{
+				try
+				{
+					using var owner = new Forms.Form
+					{
+						Text = "RH01 Owner",
+						Width = 500,
+						Height = 400
+					};
+
+					using var otherRoot = new Forms.Form
+					{
+						Text = "RH01 Other Root",
+						Width = 500,
+						Height = 400
+					};
+
+					using var panel = new Forms.Panel
+					{
+						Dock = Forms.DockStyle.Fill
+					};
+
+					using var target = new Forms.Form
+					{
+						Text = "RH01 Target",
+						Width = 240,
+						Height = 180,
+						TopLevel = mode == "DesktopChild"
+					};
+
+					ownerForm = owner;
+					owner.Show();
+
+					if (mode == "DesktopChild")
+					{
+						target.Show();
+					}
+					else
+					{
+						Forms.Form root = ownerRoute
+							? owner
+							: otherRoot;
+
+						if (!ownerRoute)
+						{
+							otherRoot.Show();
+						}
+
+						if (descendant)
+						{
+							root.Controls.Add(panel);
+							panel.Controls.Add(target);
+						}
+						else
+						{
+							root.Controls.Add(target);
+						}
+
+						target.Show();
+					}
+
+					ownerHandle = owner.Handle;
+					targetHandle = target.Handle;
+
+					owner.BeginInvoke(new Action(() => ready.Set()));
+
+					Forms.Application.Run(owner);
+				}
+				catch (Exception ex)
+				{
+					fixtureError = ex;
+					ready.Set();
+				}
+			});
+
+			uiThread.IsBackground = true;
+			uiThread.SetApartmentState(ApartmentState.STA);
+			uiThread.Start();
+
+			try
+			{
+				Assert.IsTrue(
+					ready.Wait(10000),
+					"UI fixture startup timed out.");
+
+				Assert.IsNull(fixtureError, fixtureError?.ToString());
+
+				Assert.AreNotEqual(IntPtr.Zero, ownerHandle);
+				Assert.AreNotEqual(IntPtr.Zero, targetHandle);
+
+				using var process = Process.GetCurrentProcess();
+
+				var application = FlaUI.Core.Application.Attach(process.Id);
+
+				using var session = new GuiSession(
+					application,
+					new UIA2Automation());
+
+				Window ownerWindow = session.Automation
+					.FromHandle(ownerHandle)
+					.AsWindow();
+
+				AutomationElement targetElement = session.Automation
+					.FromHandle(targetHandle);
+
+				AutomationElement searchRoot = ownerRoute
+					? ownerWindow
+					: session.Automation.GetDesktop();
+
+				Func<AutomationElement, bool> predicate = element =>
+					element.Properties.NativeWindowHandle.ValueOrDefault
+						== targetHandle;
+
+				bool inChildren = searchRoot
+					.FindAllChildren(cf => cf
+						.ByControlType(ControlType.Window)
+						.And(cf.ByProcessId(process.Id)))
+					.Any(predicate);
+
+				bool inDescendants = searchRoot
+					.FindAllDescendants(cf => cf
+						.ByControlType(ControlType.Window)
+						.And(cf.ByProcessId(process.Id)))
+					.Any(predicate);
+
+				Console.WriteLine(
+					$"Mode={mode} " +
+					$"ControlType={targetElement.Properties.ControlType.ValueOrDefault} " +
+					$"InChildren={inChildren} " +
+					$"InDescendants={inDescendants}");
+
+				Assert.IsTrue(
+					inDescendants,
+					"Fixture target is not exposed as a UIA Window.");
+
+				Assert.AreEqual(
+					!descendant,
+					inChildren,
+					"Fixture UIA hierarchy differs from the intended route.");
+
+				using var log = new TestLog();
+
+				var waiter = new ProcessWindowWaiter(log.Logger);
+
+				Window actual = waiter.FindProcessWindow(
+					session,
+					ownerWindow,
+					predicate,
+					"RH01-Missing-" + Guid.NewGuid().ToString("N"));
+
+				foreach (string line in log.Lines)
+				{
+					Console.WriteLine(line);
+				}
+
+				string expectedRoute = ownerRoute ? "Owner" : "Desktop";
+
+				Assert.IsNotNull(actual);
+
+				Assert.AreEqual(
+					targetHandle,
+					actual.Properties.NativeWindowHandle.ValueOrDefault);
+
+				Assert.IsTrue(log.Lines.Any(line =>
+					line.Contains(
+						"ProcessWindowWaiter.NativeOwner Found=False")));
+
+				Assert.IsTrue(log.Lines.Any(line =>
+					line.Contains(
+						$"ProcessWindowWaiter.FindProcessWindow Route={expectedRoute} ")));
+
+				if (ownerRoute)
+				{
+					Assert.IsTrue(log.Lines.Any(line =>
+						line.Contains("DesktopMs=0")));
+				}
+			}
+			finally
+			{
+				if (ownerForm != null &&
+					ownerForm.IsHandleCreated &&
+					!ownerForm.IsDisposed)
+				{
+					ownerForm.BeginInvoke(
+						new Action(() => ownerForm.Close()));
+				}
+
+				Assert.IsTrue(
+					uiThread.Join(10000),
+					"UI fixture thread did not terminate.");
+			}
+		}
+
+		private static Window wait(ProcessWindowWaiter processWaiter, bool hasOwner, Func<Window> findWindow, TimeBudget budget, int timeoutMs, int intervalMs, FakeTimeSource clock, IWaitScheduler scheduler)
 		{
 			return hasOwner
 				? processWaiter.WaitForOwnedProcessWindow(findWindow, budget, timeoutMs, intervalMs, clock, scheduler)
