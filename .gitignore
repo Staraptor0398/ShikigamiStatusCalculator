@@ -18,6 +18,14 @@ packages/
 *.log
 TestLog/
 
+# Test Results
+TestResults/
+
+# Python generated files
+__pycache__/
+*.pyc
+*.pyo
+
 # Generated files
 *.obj
 *.pch
@@ -39,3 +47,6 @@ Document/Tool/_diagram_settings.bat
 
 # Scenario Runner Performance Analysis
 Script/Result/
+
+# Local development workspace
+/Work/
