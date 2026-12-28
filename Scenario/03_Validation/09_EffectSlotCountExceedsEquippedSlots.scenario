@@ -16,7 +16,7 @@ EQUIP MITAMA SET 1 "追加攻撃力"
 
 CALC
 
-CHECK DIALOG "選択されている2セット効果と固有効果に対して、装備中の御魂数が足りません。"
+CHECK DIALOG "選択されている御魂効果に対して、装備中の御魂数が足りません。"
 
 CLOSE DIALOG
 CLOSE GUI

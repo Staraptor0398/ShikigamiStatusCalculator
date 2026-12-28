@@ -137,7 +137,7 @@ Validation式は両方の効果件数を加算する。一方、通常の6セッ
 ```text
 ステータス計算に失敗しました。
 
-選択されている2セット効果と固有効果に対して、装備中の御魂数が足りません。
+選択されている御魂効果に対して、装備中の御魂数が足りません。
 ```
 
 SaveData読込時の適用前Validationは計算時の装備数Validationとは異なる。詳細は[SaveData読込・UI適用・ロールバック仕様](../SaveData/SaveDataLoadAndRollback.md)を参照する。

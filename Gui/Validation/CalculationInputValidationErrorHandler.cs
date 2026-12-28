@@ -56,7 +56,7 @@ namespace Gui.Validation
 							"御魂設定されているサブステータスが3個未満です。";
 				case CalculationInputValidationOutcome.EFFECT_SLOT_COUNT_EXCEEDS_EQUIPPED_SLOTS:
 					return "ステータス計算に失敗しました。\n\n" +
-							"選択されている2セット効果と固有効果に対して、装備中の御魂数が足りません。";
+							"選択されている御魂効果に対して、装備中の御魂数が足りません。";
 				default:
 					return "ステータス計算に失敗しました。\n\n" +
 							"入力内容に不明なエラーがあります。";
