@@ -62,11 +62,6 @@ jobs:
         with:
           msbuild-architecture: x64
 
-      - name: Setup NuGet
-        uses: nuget/setup-nuget@v3
-        with:
-          nuget-version: latest
-
       - name: Checkout FFmpeg installation tools
         uses: actions/checkout@v7
         with:
@@ -85,20 +80,6 @@ jobs:
               -SevenZipPath ".\Script\Result\WorkflowTools\Tools\7za.exe" `
               -DestinationDirectory ".\Tools\FFmpeg" `
               -WorkDirectory ".\Script\Result\FFmpegInstall"
-
-      - name: Restore SaveData packages
-        shell: pwsh
-        run: |
-          if (Test-Path "SaveData/packages.config") {
-              nuget restore SaveData/packages.config -PackagesDirectory packages
-
-              if ($LASTEXITCODE -ne 0) {
-                  throw "SaveData NuGet restore failed."
-              }
-          }
-          else {
-              Write-Host "SaveData/packages.config not found. Skipping restore."
-          }
 
       - name: Build ShikigamiApp
         shell: pwsh

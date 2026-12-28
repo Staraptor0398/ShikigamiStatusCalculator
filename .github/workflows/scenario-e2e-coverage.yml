@@ -20,22 +20,6 @@ jobs:
         with:
           msbuild-architecture: x64
 
-      - name: Setup NuGet
-        uses: nuget/setup-nuget@v3
-        with:
-          nuget-version: latest
-
-      - name: Restore SaveData packages
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          if (Test-Path 'SaveData/packages.config') {
-              nuget restore SaveData/packages.config -PackagesDirectory packages
-              if ($LASTEXITCODE -ne 0) {
-                  throw "SaveData package restore failed with exit code $LASTEXITCODE."
-              }
-          }
-
       - name: Build ShikigamiApp
         shell: pwsh
         run: |

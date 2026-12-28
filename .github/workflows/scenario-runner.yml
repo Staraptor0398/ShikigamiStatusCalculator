@@ -22,19 +22,10 @@ jobs:
         with:
           msbuild-architecture: x64
 
-      - name: Setup NuGet
-        uses: nuget/setup-nuget@v3
-        with:
-          nuget-version: latest
-
       - name: Install FFmpeg
         shell: pwsh
         run: |
           & ".\Script\Recording\InstallFFmpeg.ps1"
-
-      - name: Restore SaveData packages
-        shell: pwsh
-        run: nuget restore SaveData\packages.config -PackagesDirectory packages
 
       - name: Build ShikigamiApp
         shell: pwsh

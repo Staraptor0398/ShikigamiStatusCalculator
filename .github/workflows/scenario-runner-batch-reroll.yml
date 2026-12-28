@@ -48,27 +48,6 @@ jobs:
         with:
           msbuild-architecture: x64
 
-      - name: Setup NuGet
-        uses: nuget/setup-nuget@v3
-        with:
-          nuget-version: latest
-
-      - name: Restore SaveData packages
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-
-          if (Test-Path "SaveData/packages.config") {
-              nuget restore SaveData/packages.config -PackagesDirectory packages
-
-              if ($LASTEXITCODE -ne 0) {
-                  throw "SaveData NuGet restore failed."
-              }
-          }
-          else {
-              Write-Host "SaveData/packages.config not found. Skipping restore."
-          }
-
       - name: Build ShikigamiApp and ScenarioRunner CLI
         shell: pwsh
         run: |
@@ -771,27 +750,6 @@ jobs:
         uses: microsoft/setup-msbuild@v3
         with:
           msbuild-architecture: x64
-
-      - name: Setup NuGet
-        if: steps.selection.outputs.selected == 'true' && steps.download_build.outputs.downloaded != 'true'
-        uses: nuget/setup-nuget@v3
-        with:
-          nuget-version: latest
-
-      - name: Restore SaveData packages
-        if: steps.selection.outputs.selected == 'true' && steps.download_build.outputs.downloaded != 'true'
-        shell: pwsh
-        run: |
-          if (Test-Path "SaveData/packages.config") {
-              nuget restore SaveData/packages.config -PackagesDirectory packages
-
-              if ($LASTEXITCODE -ne 0) {
-                  throw "SaveData NuGet restore failed."
-              }
-          }
-          else {
-              Write-Host "SaveData/packages.config not found. Skipping restore."
-          }
 
       - name: Build ShikigamiApp and ScenarioRunner CLI
         if: steps.selection.outputs.selected == 'true' && steps.download_build.outputs.downloaded != 'true'
