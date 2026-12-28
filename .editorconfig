@@ -21,6 +21,15 @@ insert_final_newline = true
 # 行末の不要な空白を削除する
 trim_trailing_whitespace = true
 
+# Markdown
+[*.md]
+end_of_line = lf
+
+
+# PlantUML
+[*.wsd]
+end_of_line = lf
+
 
 # PowerShell
 [*.ps1]
