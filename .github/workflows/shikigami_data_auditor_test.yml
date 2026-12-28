@@ -1,0 +1,98 @@
+name: ShikigamiDataAuditorTest
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  shikigami-data-auditor-test:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v3
+        with:
+          msbuild-architecture: x64
+
+      - name: Restore ShikigamiDataAuditorTest packages
+        shell: pwsh
+        run: |
+          msbuild ShikigamiDataAuditor_Test.slnx /t:Restore /p:Configuration=Debug /p:Platform=x64
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "ShikigamiDataAuditorTest package restore failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Build ShikigamiDataAuditorTest
+        shell: pwsh
+        run: |
+          msbuild ShikigamiDataAuditor_Test.slnx /m /p:Configuration=Debug /p:Platform=x64
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "ShikigamiDataAuditorTest build failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Verify binary
+        shell: pwsh
+        run: |
+          $testAssembly = "ShikigamiDataAuditorTest\bin\x64\Debug\net48\ShikigamiDataAuditorTest.dll"
+
+          if (-not (Test-Path -LiteralPath $testAssembly -PathType Leaf)) {
+              throw "ShikigamiDataAuditorTest.dll was not built."
+          }
+
+      - name: Run ShikigamiDataAuditorTest
+        shell: pwsh
+        run: |
+          $testAssembly = "ShikigamiDataAuditorTest\bin\x64\Debug\net48\ShikigamiDataAuditorTest.dll"
+
+          $vsTest = vswhere -latest -products * -find "**\vstest.console.exe" |
+              Select-Object -First 1
+
+          if ([string]::IsNullOrWhiteSpace($vsTest)) {
+              throw "vstest.console.exe was not found."
+          }
+
+          & $vsTest `
+              $testAssembly `
+              "/Platform:x64" `
+              "/Logger:trx;LogFileName=ShikigamiDataAuditorTest.trx" `
+              "/ResultsDirectory:TestResults"
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "ShikigamiDataAuditorTest failed with exit code $LASTEXITCODE."
+          }
+
+          $resultPath = "TestResults\ShikigamiDataAuditorTest.trx"
+
+          if (-not (Test-Path -LiteralPath $resultPath -PathType Leaf)) {
+              throw "ShikigamiDataAuditorTest TRX result was not created."
+          }
+
+          [xml]$result = Get-Content -LiteralPath $resultPath -Raw
+          $counters = $result.TestRun.ResultSummary.Counters
+
+          if ([int]$counters.total -eq 0) {
+              throw "No ShikigamiDataAuditorTest cases were executed."
+          }
+
+          if ([int]$counters.passed -ne [int]$counters.total) {
+              throw "Not all ShikigamiDataAuditorTest cases passed."
+          }
+
+          Write-Host "ShikigamiDataAuditorTest completed successfully. Tests: $($counters.total)"
+
+      - name: Upload ShikigamiDataAuditorTest results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: shikigami-data-auditor-test-results
+          path: TestResults\ShikigamiDataAuditorTest.trx
+          if-no-files-found: warn
