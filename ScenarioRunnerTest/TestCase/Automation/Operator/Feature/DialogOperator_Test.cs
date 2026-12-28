@@ -1,9 +1,15 @@
 ﻿using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Definitions;
 using FlaUI.UIA2;
 using ScenarioRunner.Automation;
 using ScenarioRunner.Automation.Operator.Feature;
 using ScenarioRunner.Waiting;
 using ScenarioRunnerTest.TestUtil.Waiting;
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading;
+using Forms = System.Windows.Forms;
 
 namespace ScenarioRunnerTest.TestCase.Automation.Operator.Feature
 {
@@ -268,5 +274,358 @@ namespace ScenarioRunnerTest.TestCase.Automation.Operator.Feature
 				StringAssert.Contains(error.Message, "Expected dialog message is empty.");
 			}
 		}
+
+				[TestMethod]
+		[DoNotParallelize]
+		[DataRow("Native", true, "Close")]
+		[DataRow("Native", true, "Confirm")]
+		[DataRow("Native", false, "Cancel")]
+		[DataRow("Fallback", true, "Close")]
+		[DataRow("Fallback", false, "Close")]
+		[DataRow("NoButton", true, "None")]
+		[DataRow("Fallback", true, "Missing")]
+		[DataRow("Fallback", true, "ConfirmUndefined")]
+		public void CheckMessage_RealDialogPreservesContract(string mode, bool hasMainWindow, string operation)
+		{
+			using var ready = new ManualResetEventSlim();
+			using var nativeFinished = new ManualResetEventSlim();
+
+			Forms.Form? ownerForm = null;
+			Exception? fixtureError = null;
+			Forms.DialogResult nativeResult = Forms.DialogResult.None;
+
+			IntPtr ownerHandle = IntPtr.Zero;
+			IntPtr targetHandle = IntPtr.Zero;
+
+			string token = Guid.NewGuid().ToString("N");
+			string caption = "RH01-Dialog-" + token;
+			string message = "RH01-Message-" + token;
+
+			bool native = mode == "Native";
+			bool noButton = mode == "NoButton";
+
+			var uiThread = new Thread(() =>
+			{
+				try
+				{
+					using var owner = new Forms.Form
+					{
+						Text = "RH01 Owner",
+						Width = 600,
+						Height = 400
+					};
+
+					using var customDialog = new Forms.Form
+					{
+						Name = "RH01CustomDialog",
+						Text = caption,
+						Width = 500,
+						Height = 200,
+						ControlBox = !noButton,
+						MinimizeBox = false,
+						MaximizeBox = false
+					};
+
+					ownerForm = owner;
+					owner.Show();
+					ownerHandle = owner.Handle;
+
+					if (native)
+					{
+						owner.BeginInvoke(new Action(() =>
+						{
+							ready.Set();
+
+							try
+							{
+								nativeResult = Forms.MessageBox.Show(
+									owner,
+									message,
+									caption,
+									Forms.MessageBoxButtons.OKCancel);
+							}
+							catch (Exception ex)
+							{
+								fixtureError = ex;
+							}
+							finally
+							{
+								nativeFinished.Set();
+							}
+						}));
+					}
+					else
+					{
+						var label = new Forms.Label
+						{
+							Text = message,
+							AutoSize = true,
+							Left = 20,
+							Top = 20
+						};
+
+						customDialog.Controls.Add(label);
+
+						if (!noButton)
+						{
+							var button = new Forms.Button
+							{
+								Name = "Rh01OkButton",
+								Text = "OK",
+								Left = 20,
+								Top = 70,
+								Width = 100
+							};
+
+							button.Click += (_, _) => customDialog.Close();
+
+							customDialog.Controls.Add(button);
+						}
+
+						customDialog.Show(owner);
+
+						owner.BeginInvoke(new Action(() => ready.Set()));
+					}
+
+					Forms.Application.Run(owner);
+				}
+				catch (Exception ex)
+				{
+					fixtureError = ex;
+					ready.Set();
+				}
+			});
+
+			uiThread.IsBackground = true;
+			uiThread.SetApartmentState(ApartmentState.STA);
+			uiThread.Start();
+
+			try
+			{
+				Assert.IsTrue(ready.Wait(10000), "UI fixture startup timed out.");
+
+				Assert.IsNull(fixtureError, fixtureError?.ToString());
+
+				Assert.IsTrue(SpinWait.SpinUntil(() =>
+				{
+					targetHandle = FindWindow(null, caption);
+
+					return targetHandle != IntPtr.Zero;
+				}, 10000), "Target dialog was not created.");
+
+				using var process = Process.GetCurrentProcess();
+
+				var application = FlaUI.Core.Application.Attach(process.Id);
+
+				using var session = new GuiSession(application, new UIA2Automation());
+
+				Window ownerWindow = session.Automation.FromHandle(ownerHandle).AsWindow();
+
+				session.MainWindow = hasMainWindow ? ownerWindow : null!;
+
+				var dialogOperator = new DialogOperator();
+
+				// Verify the dedicated MessageBox search independently.
+				MethodInfo? searchMethod = typeof(DialogOperator).GetMethod(
+					"tryFindMessageBox",
+					BindingFlags.Instance | BindingFlags.NonPublic);
+
+				Assert.IsNotNull(searchMethod);
+
+				object?[] arguments =
+				{
+					session,
+					hasMainWindow ? ownerHandle : IntPtr.Zero,
+					message,
+					null,
+					null
+				};
+
+				bool dedicatedFound = false;
+
+				if (native)
+				{
+					dedicatedFound = SpinWait.SpinUntil(() =>
+						(bool)searchMethod.Invoke(dialogOperator, arguments)!, 5000);
+				}
+				else
+				{
+					dedicatedFound = (bool)searchMethod.Invoke(dialogOperator, arguments)!;
+				}
+
+				Console.WriteLine(
+					$"Mode={mode} MainWindow={hasMainWindow} " +
+					$"DedicatedFound={dedicatedFound} " +
+					$"Operation={operation}");
+
+				Assert.AreEqual(native, dedicatedFound);
+
+				if (native)
+				{
+					var dedicatedDialog = (Window)arguments[3]!;
+
+					Assert.AreEqual(
+						targetHandle,
+						dedicatedDialog.Properties.NativeWindowHandle
+							.ValueOrDefault);
+				}
+				else
+				{
+					Assert.IsNull(arguments[3]);
+					Assert.IsNull(arguments[4]);
+				}
+
+				// Seed the cache with unrelated elements.
+				session.LastCheckedDialog = ownerWindow;
+				session.LastCheckedDialogButtons = new AutomationElement[] { ownerWindow };
+
+				dialogOperator.CheckMessage(session, message);
+
+				Assert.IsNotNull(session.LastCheckedDialog);
+				Assert.IsNotNull(session.LastCheckedDialogButtons);
+
+				Assert.AreEqual(
+					targetHandle,
+					session.LastCheckedDialog.Properties.NativeWindowHandle
+						.ValueOrDefault);
+
+				Assert.AreNotSame(ownerWindow, session.LastCheckedDialog);
+
+				if (native)
+				{
+					string[] buttonIds = session.LastCheckedDialogButtons
+						.Select(button =>
+							button.Properties.AutomationId.ValueOrDefault)
+						.ToArray();
+
+					CollectionAssert.Contains(buttonIds, "1");
+					CollectionAssert.Contains(buttonIds, "2");
+				}
+				else if (noButton)
+				{
+					Assert.HasCount(0, session.LastCheckedDialogButtons);
+				}
+				else
+				{
+					Assert.IsTrue(
+						session.LastCheckedDialogButtons.Any(button =>
+							button.Properties.Name.ValueOrDefault == "OK"));
+				}
+
+				Console.WriteLine($"CachedButtons={session.LastCheckedDialogButtons.Length}");
+
+				switch (operation)
+				{
+					case "Close":
+						dialogOperator.Close(session);
+						break;
+
+					case "Confirm":
+						dialogOperator.Confirm(session);
+						break;
+
+					case "Cancel":
+						dialogOperator.Cancel(session);
+						break;
+
+					case "Missing":
+						var missingError = Assert.ThrowsExactly<InvalidOperationException>(() => dialogOperator.CheckMessage(session, "Missing-" + token));
+
+						Assert.AreEqual("Process window was not found within 5000 ms.", missingError.Message);
+
+						Assert.IsNull(session.LastCheckedDialog);
+						Assert.IsNull(session.LastCheckedDialogButtons);
+
+						// The existing dialog must be discoverable again.
+						dialogOperator.CheckMessage(session, message);
+
+						Assert.AreEqual(
+							targetHandle,
+							session.LastCheckedDialog.Properties
+								.NativeWindowHandle.ValueOrDefault);
+
+						dialogOperator.Close(session);
+						break;
+
+					case "ConfirmUndefined":
+						var confirmError = Assert.ThrowsExactly<InvalidOperationException>(() => dialogOperator.Confirm(session));
+
+						StringAssert.Contains(confirmError.Message, "Confirm operation is not defined for this dialog.");
+
+						Assert.IsTrue(IsWindow(targetHandle));
+
+						break;
+				}
+
+				if (operation != "None")
+				{
+					Assert.IsNull(session.LastCheckedDialog);
+					Assert.IsNull(session.LastCheckedDialogButtons);
+				}
+
+				if (operation == "Close" ||
+					operation == "Confirm" ||
+					operation == "Cancel" ||
+					operation == "Missing")
+				{
+					Assert.IsFalse(IsWindow(targetHandle));
+				}
+
+				if (native)
+				{
+					Assert.IsTrue(nativeFinished.Wait(5000));
+
+					Forms.DialogResult expectedResult =
+						operation == "Cancel"
+							? Forms.DialogResult.Cancel
+							: Forms.DialogResult.OK;
+
+					Assert.AreEqual(expectedResult, nativeResult);
+
+					Console.WriteLine($"DialogResult={nativeResult}");
+				}
+
+				Console.WriteLine(
+					$"DialogExists={IsWindow(targetHandle)} " +
+					$"DialogCacheCleared={session.LastCheckedDialog == null} " +
+					$"ButtonCacheCleared={session.LastCheckedDialogButtons == null}");
+			}
+			finally
+			{
+				if (targetHandle == IntPtr.Zero)
+				{
+					targetHandle = FindWindow(null, caption);
+				}
+
+				if (targetHandle != IntPtr.Zero && IsWindow(targetHandle))
+				{
+					PostMessage(
+						targetHandle,
+						0x0010,
+						IntPtr.Zero,
+						IntPtr.Zero);
+				}
+
+				if (ownerForm != null &&
+					ownerForm.IsHandleCreated &&
+					!ownerForm.IsDisposed)
+				{
+					ownerForm.BeginInvoke(new Action(() => ownerForm.Close()));
+				}
+
+				Assert.IsTrue(uiThread.Join(10000), "UI fixture thread did not terminate.");
+			}
+		}
+
+		[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+		private static extern IntPtr FindWindow(string? className, string windowName);
+
+		[DllImport("user32.dll")]
+		[return: MarshalAs(UnmanagedType.Bool)]
+		private static extern bool IsWindow(IntPtr windowHandle);
+
+		[DllImport("user32.dll", SetLastError = true)]
+		[return: MarshalAs(UnmanagedType.Bool)]
+		private static extern bool PostMessage(IntPtr windowHandle, uint message, IntPtr wParam, IntPtr lParam);
 	}
 }
