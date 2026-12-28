@@ -1,0 +1,98 @@
+name: DiagnosticLogAnalyzerTest
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostic-log-analyzer-test:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v3
+        with:
+          msbuild-architecture: x64
+
+      - name: Restore DiagnosticLogAnalyzerTest packages
+        shell: pwsh
+        run: |
+          msbuild DiagnosticLogAnalyzer_Test.slnx /t:Restore /p:Configuration=Debug /p:Platform=x64
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "DiagnosticLogAnalyzerTest package restore failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Build DiagnosticLogAnalyzerTest
+        shell: pwsh
+        run: |
+          msbuild DiagnosticLogAnalyzer_Test.slnx /m /p:Configuration=Debug /p:Platform=x64
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "DiagnosticLogAnalyzerTest build failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Verify binary
+        shell: pwsh
+        run: |
+          $testAssembly = "DiagnosticLogAnalyzerTest\bin\x64\Debug\net48\DiagnosticLogAnalyzerTest.dll"
+
+          if (-not (Test-Path -LiteralPath $testAssembly -PathType Leaf)) {
+              throw "DiagnosticLogAnalyzerTest.dll was not built."
+          }
+
+      - name: Run DiagnosticLogAnalyzerTest
+        shell: pwsh
+        run: |
+          $testAssembly = "DiagnosticLogAnalyzerTest\bin\x64\Debug\net48\DiagnosticLogAnalyzerTest.dll"
+
+          $vsTest = vswhere -latest -products * -find "**\vstest.console.exe" |
+              Select-Object -First 1
+
+          if ([string]::IsNullOrWhiteSpace($vsTest)) {
+              throw "vstest.console.exe was not found."
+          }
+
+          & $vsTest `
+              $testAssembly `
+              "/Platform:x64" `
+              "/Logger:trx;LogFileName=DiagnosticLogAnalyzerTest.trx" `
+              "/ResultsDirectory:TestResults"
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "DiagnosticLogAnalyzerTest failed with exit code $LASTEXITCODE."
+          }
+
+          $resultPath = "TestResults\DiagnosticLogAnalyzerTest.trx"
+
+          if (-not (Test-Path -LiteralPath $resultPath -PathType Leaf)) {
+              throw "DiagnosticLogAnalyzerTest TRX result was not created."
+          }
+
+          [xml]$result = Get-Content -LiteralPath $resultPath -Raw
+          $counters = $result.TestRun.ResultSummary.Counters
+
+          if ([int]$counters.total -eq 0) {
+              throw "No DiagnosticLogAnalyzerTest cases were executed."
+          }
+
+          if ([int]$counters.passed -ne [int]$counters.total) {
+              throw "Not all DiagnosticLogAnalyzerTest cases passed."
+          }
+
+          Write-Host "DiagnosticLogAnalyzerTest completed successfully. Tests: $($counters.total)"
+
+      - name: Upload DiagnosticLogAnalyzerTest results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: diagnostic-log-analyzer-test-results
+          path: TestResults\DiagnosticLogAnalyzerTest.trx
+          if-no-files-found: warn

@@ -19,6 +19,9 @@ jobs:
   scenario-runner-test:
     uses: ./.github/workflows/scenario_runner_test.yml
 
+  diagnostic-log-analyzer-test:
+    uses: ./.github/workflows/diagnostic_log_analyzer_test.yml
+
   scenario-runner-batch:
     uses: ./.github/workflows/scenario-runner-batch.yml
     with:
