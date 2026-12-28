@@ -1,4 +1,5 @@
 ﻿using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Definitions;
 using FlaUI.UIA2;
 using ScenarioRunner.Automation;
 using ScenarioRunner.Automation.Waiter;
@@ -10,6 +11,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Diagnostics;
 using System.Threading;
+using Forms = System.Windows.Forms;
 
 namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 {
@@ -624,6 +626,350 @@ namespace ScenarioRunnerTest.TestCase.Automation.Waiter
 			Assert.AreEqual("session", Assert.ThrowsExactly<ArgumentNullException>(() => waiter.WaitForFileDialog((GuiSession)null!)).ParamName);
 			Assert.AreEqual("session", Assert.ThrowsExactly<ArgumentNullException>(() => waiter.WaitForFileDialog(null!, null!)).ParamName);
 			Assert.AreEqual("owner", Assert.ThrowsExactly<ArgumentNullException>(() => waiter.WaitForFileDialog(session, null!)).ParamName);
+		}
+
+		[TestMethod]
+		[DoNotParallelize]
+		[DataRow("OwnerDescendant", true)]
+		[DataRow("OwnerNestedCandidates", true)]
+		[DataRow("DesktopDescendant", true)]
+		[DataRow("DesktopTopLevel", true)]
+		[DataRow("DesktopDescendant", false)]
+		[DataRow("DesktopTopLevel", false)]
+		public void Wait_RealUiaFileDialogFallback(string mode, bool hasOwner)
+		{
+			using var ready = new ManualResetEventSlim();
+
+			Forms.Form? ownerForm = null;
+			Exception? fixtureError = null;
+
+			IntPtr ownerHandle = IntPtr.Zero;
+			IntPtr targetHandle = IntPtr.Zero;
+			IntPtr comboHandle = IntPtr.Zero;
+			IntPtr outerHandle = IntPtr.Zero;
+			IntPtr alternativeHandle = IntPtr.Zero;
+
+			bool ownerRoute = mode.StartsWith("Owner");
+			bool topLevel = mode == "DesktopTopLevel";
+			bool nested = mode == "OwnerNestedCandidates";
+
+			var uiThread = new Thread(() =>
+			{
+				try
+				{
+					using var owner = new Forms.Form
+					{
+						Text = "RH01 Owner",
+						Width = 700,
+						Height = 500
+					};
+
+					using var otherRoot = new Forms.Form
+					{
+						Text = "RH01 Other Root",
+						Width = 700,
+						Height = 500
+					};
+
+					using var outer = new Forms.Form
+					{
+						Text = "RH01 Outer Candidate",
+						TopLevel = false,
+						Width = 500,
+						Height = 350
+					};
+
+					using var target = new Forms.Form
+					{
+						Text = "RH01 File Dialog",
+						TopLevel = topLevel,
+						Width = 320,
+						Height = 200
+					};
+
+					using var alternative = new Forms.Form
+					{
+						Text = "RH01 Alternative File Dialog",
+						Width = 320,
+						Height = 200
+					};
+
+					Forms.ComboBox combo = addFileDialogControls(target);
+
+					ownerForm = owner;
+					owner.Show();
+
+					if (topLevel)
+					{
+						target.Show();
+					}
+					else
+					{
+						Forms.Form root = ownerRoute
+							? owner
+							: otherRoot;
+
+						if (!ownerRoute)
+						{
+							otherRoot.Show();
+						}
+
+						if (nested)
+						{
+							root.Controls.Add(outer);
+							outer.Show();
+							outer.Controls.Add(target);
+
+							outerHandle = outer.Handle;
+						}
+						else
+						{
+							root.Controls.Add(target);
+						}
+
+						target.Show();
+					}
+
+					if (mode == "DesktopDescendant")
+					{
+						addFileDialogControls(alternative);
+						alternative.Show();
+
+						alternativeHandle = alternative.Handle;
+					}
+
+					ownerHandle = owner.Handle;
+					targetHandle = target.Handle;
+					comboHandle = combo.Handle;
+
+					owner.BeginInvoke(new Action(() => ready.Set()));
+
+					Forms.Application.Run(owner);
+				}
+				catch (Exception ex)
+				{
+					fixtureError = ex;
+					ready.Set();
+				}
+			});
+
+			uiThread.IsBackground = true;
+			uiThread.SetApartmentState(ApartmentState.STA);
+			uiThread.Start();
+
+			try
+			{
+				Assert.IsTrue(
+					ready.Wait(10000),
+					"UI fixture startup timed out.");
+
+				Assert.IsNull(fixtureError, fixtureError?.ToString());
+
+				using var process = Process.GetCurrentProcess();
+
+				var application = FlaUI.Core.Application.Attach(process.Id);
+
+				using var session = new GuiSession(
+					application,
+					new UIA2Automation());
+
+				Window ownerWindow = session.Automation
+					.FromHandle(ownerHandle)
+					.AsWindow();
+
+				AutomationElement targetElement = session.Automation
+					.FromHandle(targetHandle);
+
+				AutomationElement comboElement = session.Automation
+					.FromHandle(comboHandle);
+
+				AutomationElement desktop = session.Automation.GetDesktop();
+
+				AutomationElement[] targetDescendants =
+					targetElement.FindAllDescendants();
+
+				bool hasEdit = comboElement.FindFirstDescendant(
+					cf => cf.ByControlType(ControlType.Edit)) != null;
+
+				bool hasOpenButton = targetDescendants.Any(element =>
+					element.Properties.ControlType.ValueOrDefault
+						== ControlType.Button &&
+					element.Properties.Name.ValueOrDefault
+						.StartsWith("Open", StringComparison.OrdinalIgnoreCase));
+
+				bool isDesktopChild = desktop.FindAllChildren(
+					cf => cf.ByControlType(ControlType.Window)
+						.And(cf.ByProcessId(process.Id)))
+					.Any(element =>
+						element.Properties.NativeWindowHandle.ValueOrDefault
+							== targetHandle);
+
+				int descendantWindowCount = targetDescendants.Count(
+					element => element.Properties.ControlType.ValueOrDefault
+						== ControlType.Window);
+
+				Console.WriteLine(
+					$"Mode={mode} HasOwner={hasOwner} " +
+					$"HasEdit={hasEdit} HasOpenButton={hasOpenButton} " +
+					$"IsDesktopChild={isDesktopChild} " +
+					$"DescendantWindows={descendantWindowCount}");
+
+				Assert.AreEqual(
+					ControlType.Window,
+					targetElement.Properties.ControlType.ValueOrDefault);
+
+				Assert.IsTrue(hasEdit);
+				Assert.IsTrue(hasOpenButton);
+				Assert.AreEqual(topLevel, isDesktopChild);
+				Assert.AreEqual(0, descendantWindowCount);
+
+				if (nested)
+				{
+					AutomationElement outerElement = session.Automation
+						.FromHandle(outerHandle);
+
+					AutomationElement[] outerDescendants =
+						outerElement.FindAllDescendants();
+
+					Assert.IsTrue(outerDescendants.Any(element =>
+						element.Properties.ControlType.ValueOrDefault
+							== ControlType.Window &&
+						element.Properties.NativeWindowHandle.ValueOrDefault
+							== targetHandle));
+
+					Console.WriteLine(
+						"Outer candidate contains target window.");
+				}
+
+				if (alternativeHandle != IntPtr.Zero)
+				{
+					AutomationElement alternativeElement =
+						session.Automation.FromHandle(alternativeHandle);
+
+					Assert.IsTrue(
+						alternativeElement.FindAllDescendants().Any(element =>
+							element.Properties.ControlType.ValueOrDefault
+								== ControlType.ComboBox &&
+							element.FindFirstDescendant(
+								cf => cf.ByControlType(ControlType.Edit)) != null));
+
+					Console.WriteLine(
+						"Alternative top-level candidate exists.");
+				}
+
+				using var log = new TestLog();
+
+				var waiter = new FileDialogWaiter(log.Logger);
+
+				FileDialogElements actual = hasOwner
+					? waiter.WaitForFileDialog(session, ownerWindow)
+					: waiter.WaitForFileDialog(session);
+
+				foreach (string line in log.Lines)
+				{
+					Console.WriteLine(line);
+				}
+
+				Assert.IsNotNull(actual);
+
+				Assert.AreEqual(
+					targetHandle,
+					actual.Dialog.Properties.NativeWindowHandle.ValueOrDefault);
+
+				Assert.HasCount(1, actual.FileNameComboBoxCandidates);
+				Assert.HasCount(1, actual.FileNameEdits);
+
+				Assert.AreEqual(
+					comboHandle,
+					actual.FileNameComboBoxCandidates[0]
+						.Properties.NativeWindowHandle.ValueOrDefault);
+
+				Assert.AreEqual(
+					ControlType.Edit,
+					actual.FileNameEdits[0]
+						.Properties.ControlType.ValueOrDefault);
+
+				Assert.IsTrue(actual.Descendants.Any(element =>
+					element.Properties.NativeWindowHandle.ValueOrDefault
+						== comboHandle));
+
+				Assert.IsTrue(actual.Descendants.Any(element =>
+					element.Properties.ControlType.ValueOrDefault
+						== ControlType.Button &&
+					element.Properties.Name.ValueOrDefault
+						.StartsWith("Open", StringComparison.OrdinalIgnoreCase)));
+
+				string[] parentLines = log.Lines.Where(line =>
+					line.Contains(
+						"[Timing] FileDialogWaiter.WaitForFileDialog "))
+					.ToArray();
+
+				if (hasOwner)
+				{
+					string expectedRoute = ownerRoute
+						? "OwnerDescendant"
+						: "Desktop";
+
+					Assert.HasCount(1, parentLines);
+
+					Assert.IsTrue(parentLines[0].Contains(
+						$"Result=PASS Route={expectedRoute} "));
+
+					if (ownerRoute)
+					{
+						Assert.IsTrue(
+							parentLines[0].Contains("DesktopMs=0"));
+					}
+				}
+				else
+				{
+					Assert.HasCount(0, parentLines);
+				}
+
+				Console.WriteLine(
+					"File dialog and cached controls verified.");
+			}
+			finally
+			{
+				if (ownerForm != null &&
+					ownerForm.IsHandleCreated &&
+					!ownerForm.IsDisposed)
+				{
+					ownerForm.BeginInvoke(
+						new Action(() => ownerForm.Close()));
+				}
+
+				Assert.IsTrue(
+					uiThread.Join(10000),
+					"UI fixture thread did not terminate.");
+			}
+		}
+
+		private static Forms.ComboBox addFileDialogControls(Forms.Form form)
+		{
+			var combo = new Forms.ComboBox
+			{
+				Name = "FileNameComboBox",
+				DropDownStyle = Forms.ComboBoxStyle.DropDown,
+				Text = "RH01-Test.mitama.json",
+				Left = 10,
+				Top = 20,
+				Width = 240
+			};
+
+			var button = new Forms.Button
+			{
+				Name = "OpenButton",
+				Text = "Open",
+				Left = 10,
+				Top = 60,
+				Width = 100
+			};
+
+			form.Controls.Add(combo);
+			form.Controls.Add(button);
+
+			return combo;
 		}
 
 		private static FileDialogElements createElements(UIA2Automation automation)
