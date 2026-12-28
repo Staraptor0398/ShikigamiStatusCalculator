@@ -69,6 +69,7 @@ package "Automation" {
         class ProcessWindowWaiter
         class FileDialogWaiter
         class ShikigamiDataWaiter
+        class SleepTimingWaitScheduler <<internal>>
     }
 
     package "Watcher" {
@@ -113,6 +114,18 @@ package "Automation" {
     }
 }
 
+package "Waiting" {
+    class TimeBudget <<internal>>
+    class PollingWaiter <<internal>>
+    class "WaitResult<T>" as WaitResult <<internal>>
+
+    interface ITimeSource <<internal>>
+    interface IWaitScheduler <<internal>>
+
+    class StopwatchTimeSource <<internal>>
+    class ThreadWaitScheduler <<internal>>
+}
+
 ' ========================================
 ' Session / Cache
 ' ========================================
@@ -141,6 +154,34 @@ InputOperator ..> RadioButtonOperator : uses
 InputStateOperator ..> InputOperator : GetSetEffectMode(elementMap)
 
 ' ========================================
+' Waiting infrastructure
+' ========================================
+WindowWaiter ..> PollingWaiter
+ProcessWindowWaiter ..> PollingWaiter
+FileDialogWaiter ..> PollingWaiter
+ShikigamiDataWaiter ..> PollingWaiter
+
+SaveDataOperator ..> PollingWaiter
+DialogOperator ..> PollingWaiter
+SnapshotComparisonOperator ..> PollingWaiter
+
+PollingWaiter ..> TimeBudget
+PollingWaiter ..> WaitResult
+
+PollingWaiter --> ITimeSource
+PollingWaiter --> IWaitScheduler
+TimeBudget --> ITimeSource
+
+StopwatchTimeSource ..|> ITimeSource
+ThreadWaitScheduler ..|> IWaitScheduler
+
+SleepTimingWaitScheduler ..|> IWaitScheduler
+SleepTimingWaitScheduler --> IWaitScheduler : wraps
+
+ProcessWindowWaiter ..> SleepTimingWaitScheduler
+FileDialogWaiter ..> SleepTimingWaitScheduler
+
+' ========================================
 ' Notes
 ' ========================================
 note right of GuiSession
@@ -161,6 +202,7 @@ legend bottom
 Operator / Feature : Scenario Runner 固有の操作
 Operator           : 汎用 UI 操作
 Waiter             : ウィンドウ・ダイアログ待機
+Waiting            : 共通待機基盤
 
 個別の呼び出し関係は
 Command Interaction Diagram を参照。

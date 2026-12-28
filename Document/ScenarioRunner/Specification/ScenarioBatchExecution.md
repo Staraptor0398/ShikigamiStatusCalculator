@@ -598,6 +598,12 @@ FFmpegの取得方式と録画・配信方式は別の責務として扱う。
 - GuiWindow数とPerformanceセッション数は必ずしも一致しない。
 - ログのダウンロード失敗や展開ディレクトリ欠落、Performanceログの複数検出等は分析スクリプトの実行エラーとなる。取得済みArtifact内のScenarioログ0件やPerformanceログ欠落は、照合・構造検証の結果をレポートに残す対象である。
 - 計画照合や構造検証の異常はレポート・警告に出力する。これだけを理由に分析スクリプトを非0終了させるQuality Gateにはなっていない。
+- `FileDialogWaiter.WaitForFileDialog`のTimingログにおいて、
+  `Result=FAIL`、`Attempts=0`、`Route=None`、
+  `NativeCandidateAttempts=0`となる場合がある。
+  この場合は探索が開始されていないため、対応するNativeOwnerおよび
+  InspectCandidateの詳細ログが存在しないこと自体を構造異常として
+  扱わない。その他のログ構造検証は従来どおり行う。
 
 CSVの既存列構成を維持し、計画照合の詳細はMarkdownに出力する。代表的なCSVは`ScenarioResults.csv`、`ScenarioCommandDetails.csv`、`ScenarioCommandSummary.csv`、`ScenarioCommandByScenario.csv`、`GuiWindows.csv`、`SessionMapping.csv`、`PerformanceSummary.csv`、`RunnerPerformanceComparison.csv`等である。
 

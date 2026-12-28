@@ -3,24 +3,60 @@ title CHECK DIALOG - コマンド相互作用図
 skinparam responseMessageBelowArrow true
 ' Source: ScenarioRunner.Engine/Execution/ScenarioCommandExecutor.cs
 ' Source: ScenarioRunner.Engine/Automation/Operator/Feature/DialogOperator.cs
+
 participant "ScenarioCommandExecutor" as EX
 participant "DialogOperator" as O
+participant "TimeBudget" as TB
+participant "PollingWaiter" as P
 participant "Win32 EnumWindows" as NATIVE
 participant "ProcessWindowWaiter" as PW
 
 EX -> O : CheckMessage(session, expectedMessage)
 activate O
+
+O -> O : 引数を検証
 O -> O : 確認済みダイアログとボタンのキャッシュをクリア
 O -> O : waitForMessageBox(...)
-loop until native MessageBox timeout
-O -> NATIVE : tryFindMessageBox(...) EnumWindowsとプロセスIDで探索
+
+O -> TB : Start(1000)
+TB --> O : budget
+
+O -> P : Wait(findMessageBox, budget, 100)
+activate P
+
+loop 待機期限内かつ未成立
+    P -> O : tryFindMessageBox(...)
+    O -> NATIVE : EnumWindowsによる探索
+    NATIVE --> O : 探索結果
+    O --> P : 一致するMessageBoxの有無
+
+    opt 未成立
+        P -> P : WaitBeforeRetry(budget, 100)
+    end
 end
+
+P --> O : completed
+deactivate P
+
 alt matching native MessageBox found
-O -> O : ダイアログとボタンをキャッシュ
+    O -> O : ダイアログとボタンをキャッシュ
 else native lookup timed out
-O -> PW : WaitForProcessWindow(session, owner if known, predicate)
-O -> O : 一致したダイアログとボタンをキャッシュ
+    O -> PW : WaitForProcessWindow(session, owner if known, predicate)
+    note right of PW
+    独立した5000msの待機期限を使用
+    end note
+    PW --> O : 一致したダイアログ
+    O -> O : ダイアログをキャッシュ\nボタンはpredicate内でキャッシュ済み
 end
-O --> EX : 処理完了（失敗時は例外）
+
+O --> EX : 処理完了
 deactivate O
+
+note over O, PW
+処理中に例外が伝播した場合は
+後続の正常処理を実行しない。
+
+開始済み試行の遅延成功を許容する。
+end note
+
 @enduml

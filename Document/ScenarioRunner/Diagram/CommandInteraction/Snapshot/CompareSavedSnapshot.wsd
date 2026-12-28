@@ -26,7 +26,7 @@ O -> FDO : SelectLoadFile(basePath)
 O -> BO : PostClick(BROWSE_TARGET_SNAPSHOT)
 O -> FDW : WaitForFileDialog(session, fileSelectDialog)
 O -> FDO : SelectLoadFile(targetPath)
-O -> O : waitForEnabled(COMPARE)（100ms間隔、最大5秒）
+O -> O : waitForEnabled(COMPARE)（試行開始期限5000ms、間隔100ms）
 O -> BO : PostClick(COMPARE)
 O -> PW : WaitForProcessWindow(StatusComparisonResultForm)
 O -> O : 比較結果フォームをキャッシュ

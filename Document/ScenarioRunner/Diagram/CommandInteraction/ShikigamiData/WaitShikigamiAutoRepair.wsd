@@ -1,60 +1,86 @@
 @startuml
 title WAIT SHIKIGAMI AUTO REPAIR - コマンド相互作用図
 skinparam responseMessageBelowArrow true
+
 participant "ScenarioCommandExecutor" as EX
 participant "ShikigamiDataWaiter" as W
+participant "TimeBudget" as TB
+participant "PollingWaiter" as P
 participant "File (System.IO)" as FS
-participant "Thread" as TH
 
 EX -> W : WaitForAutoRepair(context)
 activate W
 W -> W : contextとShikigamiDataFilePathを検証
+
 alt 引数が不正
     W --> EX : ArgumentNullException / ArgumentException
 else 引数が有効
-    W -> W : elapsed=0、stableCount=0、前回サイズ=-1
+    W -> TB : Start(5000)
+    TB --> W : budget
+
+    W -> W : stableCount=0、前回サイズ=-1
     W -> W : 前回更新日時=DateTime.MinValue
-    loop elapsed < 5000ms、100ms間隔
-        W -> W : isAutoRepairCompleted(...)
+
+    W -> P : Wait(isAutoRepairCompleted, budget, 100)
+    activate P
+
+    loop 待機期限内かつ未成立
+        P -> W : isAutoRepairCompleted(...)
+
         alt Broken側パスが空、またはファイルがない
-            W -> FS : Exists(ShikigamiBrokenDataFilePath)
-            FS --> W : false
             W -> W : resetFileState(...)
+            W --> P : false
         else Broken側ファイルが存在
-            W -> FS : Exists(ShikigamiBrokenDataFilePath)
-            FS --> W : true
             W -> FS : Exists(ShikigamiDataFilePath)
+
             alt 対象ファイルがない
-                FS --> W : false
                 W -> W : resetFileState(...)
+                W --> P : false
             else 対象ファイルがある
-                FS --> W : true
                 W -> FS : File.Open(Read, FileShare.None)
+
                 alt IOException、またはサイズが0以下
-                    FS --> W : 読み取り失敗
                     W -> W : resetFileState(...)
+                    W --> P : false
                 else 読み取り成功
                     FS --> W : length
                     W -> FS : GetLastWriteTimeUtc(filePath)
                     FS --> W : lastWriteTimeUtc
+
                     alt サイズまたは更新日時が変化
                         W -> W : stableCount=0、前回値を更新
+                        W --> P : false
                     else 前回値と一致
                         W -> W : stableCount++
+                        W --> P : stableCount >= 3
                     end
                 end
             end
         end
-        alt 安定判定が成立（stableCount >= 3）
-            W --> EX : 正常終了（return）
-            note right of W : この経路では後続のSleep・例外処理を実行しない
-        else 未完了
-            W -> TH : Sleep(100ms)
-            TH --> W : 待機終了
-            W -> W : elapsed += 100
+
+        opt 成立条件を満たさない
+            P -> P : WaitBeforeRetry(budget, 100)
         end
     end
-    W --> EX : 5000ms経過時のみInvalidOperationException
+
+    P --> W : completed
+    deactivate P
+
+    alt completed
+        W --> EX : 正常終了
+    else 期限内に開始した試行で未成立
+        W --> EX : InvalidOperationException
+    end
 end
+
 deactivate W
+
+note over W, P
+開始済み試行の成立結果は
+待機期限超過後であっても成功として扱う。
+
+処理中の例外は、実装で捕捉するものを除き
+呼び出し元へ伝播する。
+end note
+
 @enduml

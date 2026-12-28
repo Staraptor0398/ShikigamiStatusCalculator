@@ -1339,3 +1339,141 @@ Scenario Runner が行っていた、
 - UI synchronization
 
 の設計原則を維持する。
+
+## 24. 待機処理の期限管理（2026-12）
+
+### 24.1 改善の背景
+
+従来の一部の待機処理では、Sleepの要求時間を累積することで
+Timeoutを管理していた。
+
+この方式では、UI Automationによる探索、状態確認、
+ファイルアクセスおよびSleepの実経過時間が十分に反映されず、
+設定されたTimeoutと実際の待機時間に差が生じる場合があった。
+
+この問題に対応するため、共通待機基盤を導入し、
+単調増加する時刻に基づく期限管理へ移行した。
+
+### 24.2 共通待機基盤
+
+ScenarioRunner.EngineのWaiting名前空間に、以下の内部型を配置する。
+
+| 型 | 責務 |
+|---|---|
+| TimeBudget | 待機期限および残り時間の管理 |
+| PollingWaiter | 試行、成立条件の評価および再試行間隔の制御 |
+| WaitResult<T> | 待機処理の結果の保持 |
+| ITimeSource | 時刻取得処理の抽象化 |
+| StopwatchTimeSource | Stopwatchを使用した時刻取得 |
+| IWaitScheduler | SleepおよびYieldの抽象化 |
+| ThreadWaitScheduler | Threadを使用した待機処理 |
+
+WaitingはAutomation、Executionおよびログ出力処理に依存しない。
+
+時刻取得と待機処理を抽象化することで、
+実時間に依存しない期限境界の単体検証を可能とする。
+
+### 24.3 期限管理の原則
+
+- 待機期限は実経過時間に基づいて管理する。
+- 探索および成立条件の評価に要した時間も期限管理に含める。
+- 待機期限に達した後は新たな試行を開始しない。
+- 開始済みの同期処理は強制終了しない。
+- 開始済みの試行で成立条件が確認された場合は成功として扱う。
+- 独立した待機処理は、それぞれ独立した待機期限を持つ。
+- 子TimeBudgetを使用する場合、その期限は親の期限を超えない。
+- Sleepから復帰した後は実時刻を再確認する。
+- 残り時間が1ms未満の場合は、Sleep(1)への切り上げを行わず、
+  Yieldによって期限への到達を待つ。
+
+高分解能の時刻取得を利用できない環境では、
+TimeBudgetの開始時にPlatformNotSupportedExceptionを通知する。
+
+待機期限は同期UI Automation呼び出しの強制終了を保証する
+ハードタイムアウトではない。
+
+### 24.4 適用範囲
+
+共通待機基盤を以下の待機処理に適用する。
+
+| 対象 | 待機処理 |
+|---|---|
+| WindowWaiter | ウィンドウ探索 |
+| WindowWaiter | ウィンドウ閉鎖 |
+| ProcessWindowWaiter | Ownerありプロセスウィンドウ探索 |
+| ProcessWindowWaiter | Ownerなしプロセスウィンドウ探索 |
+| FileDialogWaiter | Ownerありファイルダイアログ探索 |
+| FileDialogWaiter | Ownerなしファイルダイアログ探索 |
+| ShikigamiDataWaiter | 式神データ自動復旧 |
+| SaveDataOperator | ファイルパス反映 |
+| SaveDataOperator | ファイル生成 |
+| SaveDataOperator | 読み込み完了 |
+| SnapshotComparisonOperator | 比較ボタンの有効化 |
+| DialogOperator | 専用MessageBox探索 |
+
+OwnerありのProcessWindowWaiterおよびFileDialogWaiterは、
+既存の探索経路と性能計測を維持するため、固有の試行ループを保持する。
+
+これらの試行ループでは、TimeBudgetおよびPollingWaiterの
+再試行間隔制御を使用する。
+
+既存の成立条件、探索順序、キャッシュ管理および
+エラー通知の契約は維持する。
+
+### 24.5 ファイルダイアログの探索制御
+
+Owner付きファイルダイアログの探索では、NativeOwnerによる
+探索を優先する。
+
+NativeOwnerに候補が存在するものの成立条件を満たさない場合は、
+最大5回まで後段の探索を延期する。
+
+NativeOwnerの候補が存在しなくなった場合は延期回数をリセットする。
+
+延期上限に達した場合、またはNativeOwnerによる探索を
+継続する条件を満たさない場合は、既存のOwnerDescendantおよび
+Desktopへのフォールバックを行う。
+
+これらの探索と再試行間隔は、同一の待機期限で管理する。
+
+### 24.6 MessageBoxの探索制御
+
+専用MessageBox探索では、1000msの待機期限と100msの
+再試行間隔を使用する。
+
+専用探索で対象が見つからなかった場合は、
+既存のProcessWindowWaiterによるフォールバックを行う。
+
+後段のProcessWindowWaiterは独立した5000msの待機期限を使用する。
+
+専用探索と後段の探索を単一の1000msの期限に統合しない。
+
+### 24.7 性能計測
+
+SleepTimingWaitSchedulerはIWaitSchedulerを装飾し、
+Sleepの実経過時間を計測する。
+
+SleepMsにはSleepに要した実経過時間を記録し、
+Yieldに要した時間は含めない。
+
+既存のTimingログの項目および各計測区間の責務を維持する。
+
+探索が一度も開始されずに期限へ到達する場合があるため、
+Attempts=0は有効な待機失敗結果として扱う。
+
+### 24.8 性能評価上の注意事項
+
+実際のSleep復帰時刻は、OSのスケジューリングや
+実行環境の負荷に依存する。
+
+また、同期UI Automation呼び出しが待機期限を超えて
+実行される場合がある。
+
+したがって、Timeoutの設定値を処理全体の
+厳密な最大実行時間として扱わない。
+
+性能比較では実行環境、対象コミット、Scenarioおよび
+対照群の条件を記録し、測定結果を評価する。
+
+実行環境の異なる測定値から、変更による性能改善または
+性能劣化の因果関係を直接断定しない。
